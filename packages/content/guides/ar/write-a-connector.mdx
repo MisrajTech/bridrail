@@ -1,0 +1,190 @@
+---
+title: أضف مزوّد دفع جديدًا
+description: بنكك ليس في القائمة؟ الوصلة كائن واحد في ملف واحد. اكتبها، ودع اختبارات التوافق تهاجمها، واستخدمها في اليوم نفسه.
+seoTitle: كتابة وصلة بوابة دفع في ملف واحد | Bridrail
+status: Available
+sources: [docs/connectors.md, src/types.ts, src/connector.ts, src/testing/index.ts, src/scaffold.ts, src/client.ts]
+updated: 2026-12-24
+---
+إذا لم يكن بنكك أو مزوّد الدفع الذي تحتاجه بين السبعة عشر، فأضفه بنفسك اليوم. تكتب وصلة، وهي كائن واحد في ملف واحد داخل مشروعك: يحوّل الطلب الموحّد إلى طلب المزوّد، ويحوّل جواب المزوّد إلى الشكل الموحّد. وتبقى إعادة المحاولة والتحويل عند العطل ومنع التكرار والتحقق وحماية الأسرار على الحزمة. عندما أُضيفت <bdi>noon</bdi> لم تحتج إلا إلى وصلة واحدة ومجموعة أجوبة معدّة، ولم يتغير شيء آخر في الحزمة.
+
+فالمواضع التي يمكن أن تخطئ فيها قليلة، واختبارات التوافق تهاجمها واحدًا واحدًا.
+
+## 1. خمسة أسئلة قبل أول سطر
+
+اقرأ توثيق المزوّد واكتب أجوبة هذه الأسئلة. كتابة الكود سريعة بعد أن تعرفها.
+
+- هل يأخذ `150.00` أم `15000`؟ وكيف يكتب الدينار الكويتي؟
+- ما كل حالاته؟ وأي واحدة تعني أن المال أُخذ؟
+- ما الذي على العميل أن يفعله: يتبع رابطًا، أم يرسل نموذجًا، أم يُحمَّل له سكربت؟
+- ماذا يشمل توقيع الإشعار؟ هل يشمل المبلغ والمرجع؟
+- ماذا يحدث إذا أُرسل الطلب نفسه مرتين؟
+
+إذا لم تجد جوابًا في التوثيق فاسأل المزوّد. لا تخمّن في أمور المال.
+
+## 2. ابدأ من القالب
+
+```sh
+npx bridrail-fintech new-connector my-bank
+node --test my-bank.test.ts
+```
+
+يكتب هذا وصلة كاملة بلغة <bdi>TypeScript</bdi> لواجهة وهمية، ومعها اختبارها. الاختبار ناجح من البداية، فتستبدل جزءًا في كل مرة وتعرف دائمًا أي تغيير أفسده. وتشغيل ملفات `.ts` مباشرة يحتاج إلى <bdi>Node.js 22.18</bdi> أو أحدث.
+
+## 3. اقرأ وصلة كاملة
+
+تخاطب هذه الوصلة بنكًا وهميًا يكتب المبالغ بالكسور العشرية. ويشغّل النصف الثاني من الملف اختبارات التوافق عليها.
+
+```js file=connector.mjs run
+import { createHmac } from 'node:crypto';
+import { fromDecimal, hmacHex, obj, parseWebhookJson, rejectWebhook, sameSecret, str, toDecimal, webhookSecret } from 'bridrail-fintech/connector';
+import { conformanceCases } from 'bridrail-fintech/testing';
+
+const STATUS = { open: 'requires_action', review: 'processing', paid: 'succeeded', refused: 'failed', expired: 'expired' };
+
+async function call(context, path, json) {
+  const response = await context.http({
+    url: `https://${context.environment === 'production' ? 'api' : 'sandbox'}.dune-bank.example${path}`,
+    headers: { authorization: `Bearer ${context.credentials.secretKey}` },
+    mutation: json !== undefined, // a lost answer to a change becomes ambiguous_outcome
+    ...(json ? { json } : {}),
+  });
+  if (!response.ok) throw context.fail(response, str(response.body.message) ?? 'refused the request');
+  return response.body;
+}
+
+function toPayment(sale) {
+  const status = STATUS[sale.state] ?? 'unknown'; // a new status is never guessed at
+  return {
+    id: str(sale.id) ?? '', status, currency: sale.currency, reference: sale.order,
+    amount: fromDecimal(sale.total, sale.currency),
+    ...(status === 'succeeded' ? { transactionId: str(sale.id) } : {}),
+    ...(status === 'requires_action' ? { nextAction: { type: 'redirect', url: sale.page } } : {}),
+    ...(status === 'failed' ? { failure: { code: 'declined', message: str(sale.message) ?? 'The payment failed' } } : {}),
+    raw: sale,
+  };
+}
+
+const connector = {
+  id: 'dune-bank',
+  name: 'Dune Bank',
+  credentials: [
+    { name: 'secretKey', description: 'Secret key', required: true, primary: true },
+    { name: 'webhookSecret', description: 'Signs the webhooks' },
+  ],
+  capabilities: {
+    checkout: 'redirect', countries: ['SA', 'KW'], currencies: ['SAR', 'KWD'], paymentMethods: ['card'], partialRefund: true,
+    webhook: { verification: 'signature', registration: 'dashboard' },
+  },
+  requires: ['returnUrl'],
+  create: async (request, context) => toPayment(await call(context, '/sales', {
+    total: toDecimal(request.amount, request.currency), currency: request.currency, order: request.reference, back: request.returnUrl,
+  })),
+  retrieve: async (id, context) => toPayment(await call(context, `/sales/${encodeURIComponent(id)}`)),
+  async refund({ id, amount, currency }, context) {
+    const refund = await call(context, `/sales/${encodeURIComponent(id)}/refunds`, { total: toDecimal(amount, currency) });
+    return { id: str(refund.id) ?? '', status: refund.state === 'done' ? 'succeeded' : 'pending', amount, currency, raw: refund };
+  },
+  async verifyWebhook({ body, header }, context) {
+    const secret = webhookSecret(context.credentials.webhookSecret, 'webhookSecret');
+    if (!sameSecret(header('x-dune-signature'), hmacHex('sha256', secret, body))) rejectWebhook();
+    const event = parseWebhookJson(body);
+    return { id: str(event.id) ?? '', payment: toPayment(obj(event.sale)), raw: event };
+  },
+};
+
+// The provider's answers, copied from its documentation with every real id and key removed.
+const sale = (state) => ({ id: 's1', state, total: '15.000', currency: 'KWD', order: 'order-1022', page: 'https://pay.dune-bank.example/s1' });
+const sign = (secret, body) => ({ 'x-dune-signature': createHmac('sha256', secret).update(body).digest('hex') });
+
+const cases = conformanceCases({
+  connector,
+  credentials: { secretKey: 'test-secret-key', webhookSecret: 'test-webhook-secret' },
+  request: { amount: 15000, currency: 'KWD', reference: 'order-1022', returnUrl: 'https://shop.example/return' },
+  created: [{ json: sale('open') }],
+  retrieved: { succeeded: [{ json: sale('paid') }], failed: [{ json: sale('refused') }], unknown: [{ json: sale('a-new-status') }] },
+  refunded: [{ json: { id: 'r1', state: 'done' } }],
+  webhook: {
+    genuine({ webhookSecret: secret }) {
+      const body = JSON.stringify({ id: 'evt_1', sale: sale('paid') });
+      return { body, headers: sign(secret, body) };
+    },
+    type: 'payment.succeeded', secret: 'webhookSecret',
+    tampered: (body) => [body.replace('15.000', '1.000')],
+  },
+});
+
+for (const { name, run } of cases) {
+  await run(); // throws when the connector breaks the rule
+  console.log('ok', name);
+}
+```
+
+```text
+ok declares capabilities that match what it implements
+ok creates a payment the customer can act on
+ok reads a payment as succeeded
+ok reads a payment as failed
+ok reads a payment as unknown
+ok treats no answer to create as ambiguous and never tries another provider
+ok fails over when the provider was never reached
+ok reports refused credentials without printing them
+ok retries a status check, then reports the provider as unavailable
+ok refunds a paid payment in full
+ok never repeats a refund that may have happened
+ok refuses to refund more than was paid
+ok accepts a genuine webhook
+ok refuses a webhook that is tampered with, unsigned or signed with another key
+ok does not take your reference from an unsigned part of the webhook
+ok refuses to verify a webhook without its secret
+```
+
+إذا رمت `run` خطأ، ذكرت الرسالة القاعدة التي كُسرت.
+
+## 4. الأسطر التي تحمي المال
+
+**`mutation: true`** في `context.http` تبيّن أن الطلب يغيّر شيئًا. إذا ضاع جوابه، بلّغت الحزمة عن `ambiguous_outcome` ولم ترسله إلى مزوّد آخر. ومن دون هذه العلامة يبدو الجواب الضائع بلا خطر، فتُرسل العملية من جديد. هذا أهم سطر في الوصلة.
+
+**`unknown` لكل حالة لا تعرفها.** يضيف المزوّدون حالات دون أن يخبروك. ولا يجوز أن تصبح الحالة الجديدة `succeeded` أو `failed`.
+
+**`toDecimal` و`fromDecimal`** تحوّلان على الأرقام نفسها. لا تقسم على 100، فذلك خطأ مع الدينار، وغير دقيق مع غيره.
+
+**`context.fail`** تصنع الخطأ وتحذف أسرارك من نصه. استخدم `{ code: 'ambiguous_outcome' }` إذا قبل المزوّد تغييرًا ولم يقل ما نتيجته، مثل استرداد عاد دون معرّف.
+
+**سرّ الإشعارات** يأتي من `webhookSecret()`، وهي ترفض السرّ الفارغ. وقارن بـ `sameSecret()` في زمن ثابت. إذا لم يشمل التوقيع المبلغ أو المرجع، فاستدعِ `retrieve` قبل أن تعيد العملية. تجرّب الاختبارات إشعارًا تغيّر مرجعه، وتفشل إذا صدّقته الوصلة.
+
+**`idempotent`** في `capabilities` قائمة بالعمليات التي يجوز للحزمة تكرارها بعد جواب ضائع. لا تضف عملية إليها إلا إذا كان توثيق المزوّد يقول إنه يتجاهل المفتاح المكرر. القيمة الخطأ هنا تخصم من الناس مرتين.
+
+أرسل كل طلب عبر `context.http`. يشغّل `simulate` الدالة `create` عندك مع طبقة إرسال بديلة لا ترسل إلى أحد، أما الطلب الذي ترسله بـ `fetch` من عندك فسيخرج فعلًا.
+
+## 5. صف ما تستطيعه
+
+يقرأ الموجّه `capabilities`. لا تذكر فيها إلا ما ينفّذه الكود. عملة تكتبها بالخطأ ترسل عملاء حقيقيين إلى رسالة خطأ.
+
+| الحقل | المعنى |
+| --- | --- |
+| `requires` | حقول يشترطها المزوّد في الطلب. تعني `'customer.email\|customer.phone'` أن أحدهما يكفي |
+| `checkRequest` | تعيد سببًا لرفض الطلب، مثل مرجع أطول من المسموح |
+| `checkCredentials` | تعيد سببًا لرفض المفاتيح، مثل مفتاح اختبار في الإنتاج |
+| `needsCapture` | موافقة العميل تحجز المبلغ فقط |
+| `offersOnly` | طرق يمكن قصر صفحة الدفع عليها |
+
+ولا تكتب العمليات التي ليست عند المزوّد. ستجيب الحزمة عنها بـ `unsupported_operation` من نفسها.
+
+## 6. استخدمها
+
+```js
+import duneBank from './dune-bank.mjs';
+
+const payments = new Payments({
+  provider: 'dune-bank',
+  connectors: [duneBank],
+  credentials: { secretKey: process.env.DUNE_BANK_SECRET_KEY },
+});
+```
+
+يعمل كل ما عدا ذلك كما يعمل مع مزوّد مدمج: التوجيه و`simulate` والإشعارات والبوابة التي تشغّلها من الكود. والوصلة التي تحمل معرّف وصلة مدمجة تحل محلها، وهذا مفيد إذا أردت تصحيح شيء قبل صدور إصدار جديد.
+
+## 7. من الأجوبة المعدّة إلى الحقيقية
+
+تثبت الاختبارات أن وصلتك تتصرف كما يجب إذا أجاب المزوّد مثل الأجوبة التي أعددتها. ولا تستطيع أن تثبت أنه يجيب هكذا. اتبع الخطوات الثماني في [بيئة اختبار المزوّد](/docs/testing)، ثم انسخ الأجوبة الحقيقية إلى اختباراتك دون معرّفات ومفاتيح. تضع هذه التجربة بجانب اسمها تاريخًا ومعرّف عملية، وسيشكرك المطوّر التالي الذي يحتاج إلى هذا البنك لأنك كتبت ما تعرفه.

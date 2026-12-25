@@ -1,0 +1,97 @@
+---
+title: Observability
+description: One function reports every provider call, one more turns the calls into Prometheus metrics, and one alert is worth waking somebody for.
+seoTitle: Payment monitoring with Prometheus metrics | Bridrail
+status: Available
+sources: [src/metrics.ts, src/client.ts, src/types.ts, src/state.ts, src/gateway/server.ts, docs/agents.md]
+updated: 2026-12-24
+---
+If you may wake somebody for one error only, choose `ambiguous_outcome`. Each one is a payment that a person may have to look at, and everything else on this page is there to help you see it. The library reports every call to a provider through one function, `onTrace`, and `createMetrics` turns those reports into numbers that Prometheus can read. Neither contains customer data, credentials or message bodies.
+
+```js file=metrics.mjs run
+import { Payments, createMetrics } from 'bridrail-fintech';
+
+const metrics = createMetrics();
+const payments = new Payments({
+  provider: 'mock',
+  onTrace(event) {
+    metrics.onTrace(event);
+    console.log(event.provider, event.operation, event.ok ? 'ok' : event.errorCode, event.reference ?? '');
+  },
+});
+
+const { id } = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1016', idempotencyKey: 'order-1016/try-1' });
+await payments.retrieve(id);
+await payments.create({ amount: 15092, currency: 'SAR', reference: 'order-1017', idempotencyKey: 'order-1017/try-1' }).catch(() => {});
+
+// What Prometheus reads.
+console.log(metrics.text().split('\n').filter((line) => line.startsWith('bridrail_provider_calls_total')).join('\n'));
+```
+
+```text
+mock create ok order-1016
+mock retrieve ok
+mock create ambiguous_outcome order-1017
+bridrail_provider_calls_total{provider="mock",operation="create",result="ok"} 1
+bridrail_provider_calls_total{provider="mock",operation="retrieve",result="ok"} 1
+bridrail_provider_calls_total{provider="mock",operation="create",result="ambiguous_outcome"} 1
+```
+
+## One trace for each try
+
+| Field | Meaning |
+| --- | --- |
+| `provider`, `operation` | Such as `tap` and `create` |
+| `ok` | Whether the call worked |
+| `errorCode` | The [error code](/docs/errors), when it did not |
+| `durationMs` | How long this try took |
+| `attempt` | 1 for the first try, 2 and 3 for repeats |
+| `reference` | Your order number, for calls that carry one |
+
+There is one trace for each try, not for each payment. A call that succeeds on its third try gives three traces. A declined card is a successful call with `ok: true`: the provider answered, and the answer was no. Count declines from `payment.status` in your own code.
+
+An error inside `onTrace` is swallowed, so that a broken logger cannot change what happens to a payment. The function is not awaited. Keep it short and hand the rest to a queue.
+
+## Metrics
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `bridrail_provider_calls_total` | Counter | `provider`, `operation`, `result` |
+| `bridrail_provider_call_seconds` | Histogram | `provider`, `operation` |
+
+`result` is `ok` or an error code. Serve `metrics.text()` on a route that only your monitoring can reach. The [gateway](/docs/gateway) already does at `/metrics`, for the holder of the main key. The numbers belong to one process and start at zero after a restart.
+
+## What deserves a page at night
+
+| Signal | Why | First thing to do |
+| --- | --- | --- |
+| Any `ambiguous_outcome` | Money may have moved without a record | [Find out](/docs/unknown-outcomes) about that order |
+| Any `authentication_error` | The keys are wrong or were revoked. Every payment fails | Check the credentials |
+| `provider_unavailable` for some minutes | The provider is down | Check its status page, and that failover works |
+| `invalid_webhook` in numbers | A wrong secret, or somebody is trying | Check the secret first |
+| No webhook for an hour, while payments continue | The address or the secret changed | Look at the provider's delivery log |
+| Orders that stay open with a payment id | A customer paid and nobody noticed | [Reconcile](/guides/reconcile) |
+
+The first two are worth waking somebody for. The library cannot see the last two, so measure them in your own application.
+
+## What to log
+
+Log `payment.id`, `reference`, `status` and, for a failure, `code`, `outcome` and `provider`. With the id you can find the payment again from anywhere, because it names the provider.
+
+A payment and an error are both safe to log as they are: `raw` is hidden and credentials are removed. Do not log the request that you send, because it contains the customer's name, phone number and address.
+
+## The audit log
+
+The gateway and the command line also write an audit log, which records who did what, and not how fast. Each line contains the hash of the line before it.
+
+```sh
+npx bridrail-fintech audit --state /var/lib/bridrail-fintech
+```
+
+This prints the number of entries, the last hash, and the executions that have no recorded result. Such an execution means that the process died between asking the provider and writing down the answer. Treat it like `ambiguous_outcome`. Copy the last hash to another machine every day, since the log cannot notice that its own end was cut off.
+
+An application that uses the library directly has no audit log. Record changes in your own database, before the call and after it.
+
+## Is the provider healthy right now?
+
+`(await payments.describe('tap')).health` gives the state of the circuit breaker in this process: `closed` is normal, `open` means paused, and `half_open` means that the pause is over and the provider will be tried again. Other processes have their own view.

@@ -1,0 +1,204 @@
+{
+  "name": "Bridrail: a paid order into the books",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Bridrail webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bridrail",
+        "responseMode": "lastNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "bridrail"
+    },
+    {
+      "id": "2",
+      "name": "Is it genuine?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The Code node \"Is it genuine?\" after a Webhook node with the option Raw Body switched on. On your own n8n, allow it:\n// NODE_FUNCTION_ALLOW_BUILTIN=crypto and N8N_BLOCK_ENV_ACCESS_IN_NODE=false, with WEBHOOK_FORWARD_SECRET in the environment.\nconst { createHmac, timingSafeEqual } = require('crypto');\nconst item = $input.first();\nconst body = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst [, t, v1] = /^t=(\\d{1,12}),v1=([0-9a-f]{64})$/.exec(item.json.headers['x-bridrail-signature'] ?? '') ?? [];\nconst expected = createHmac('sha256', $env.WEBHOOK_FORWARD_SECRET).update(`${t}.`).update(body).digest();\nif (!v1 || Math.abs(Date.now() / 1000 - t) > 300 || !timingSafeEqual(expected, Buffer.from(v1, 'hex'))) throw new Error('Not genuine');\nreturn [{ json: JSON.parse(body.toString('utf8')) }];\n"
+      }
+    },
+    {
+      "id": "3",
+      "name": "Paid?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        640,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "paid",
+              "leftValue": "={{ $json.type }}",
+              "rightValue": "payment.succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4",
+      "name": "Ask the gateway",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        300
+      ],
+      "parameters": {
+        "url": "={{ $env.BRIDRAIL_URL }}/v1/payments/{{ encodeURIComponent($json.payment.id) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      }
+    },
+    {
+      "id": "6",
+      "name": "Really paid?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "taken",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "succeeded",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5",
+      "name": "Your accounting system",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1300,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://middleware.example/journal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=payment:{{ $json.transactionId ?? $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: \"payment:\" + ($json.transactionId ?? $json.id), reference: $json.reference, currency: $json.currency, amountMinor: $json.amount, status: $json.status }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Bridrail webhook": {
+      "main": [
+        [
+          {
+            "node": "Is it genuine?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it genuine?": {
+      "main": [
+        [
+          {
+            "node": "Paid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paid?": {
+      "main": [
+        [
+          {
+            "node": "Ask the gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the gateway": {
+      "main": [
+        [
+          {
+            "node": "Really paid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Really paid?": {
+      "main": [
+        [
+          {
+            "node": "Your accounting system",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

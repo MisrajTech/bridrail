@@ -1,0 +1,83 @@
+---
+title: Security
+description: Card numbers never reach your server, so they cannot leak from it. What the library protects, what stays with you, and where PCI DSS comes in.
+seoTitle: Payment security and PCI DSS, what stays yours | Bridrail
+status: Available
+sources: [SECURITY.md, docs/threat-model.md, docs/compliance.md, src/client.ts, src/util.ts, src/http.ts, packages/checkout/README.md]
+updated: 2026-12-24
+---
+A card number that never reaches your server cannot leak from it. That is the first security decision in Bridrail: the customer types the card on the provider's page or in the provider's own fields, and your code never holds it. What is left to protect is four things: money, the truth about whether an order is paid, your provider's credentials, and customer details. As a safety net, a request that contains a card number is refused before anything is sent.
+
+```js file=card-data.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' } });
+console.log(payments); // a client can be logged: it holds its keys back
+
+try {
+  await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1020', card: { number: '4111 1111 1111 1111' } });
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code, '-', error.message);
+}
+```
+
+```text
+Payments { environment: 'sandbox', providers: [ 'moyasar' ] }
+invalid_request - Do not send raw card data ("number"). Use the provider's hosted page or a saved-card token
+```
+
+The number in this example is a public test number. The check knows field names such as `cvv` and `pan`, and it looks for card numbers in every other text as well: descriptions, names, addresses and items. In a `reference`, an id or a key, only a value that is nothing but a card number is refused, because an order number can look like one by chance. Put a letter in front of yours, as in `order-1001`. Fill these fields from your own order all the same, and never from a text box: a net is not a plan.
+
+## What Bridrail protects by itself
+
+- **Credentials** stay out of error messages, traces, `JSON.stringify` and `console.log`.
+- **Hosts** are fixed in each connector. Redirects are not followed, so a key is never carried to another address.
+- **Webhooks** are compared in constant time. Verification refuses to run without a secret, because an empty key is one that anybody can sign with. Where a signature leaves out the reference or the amount, the payment is read from the provider.
+- **Unclear answers** become `unknown`, never `succeeded`.
+- **Dependencies.** The package has none at run time, so there is nobody else's update to fear on the machine with your keys.
+
+`payment.raw` holds the provider's full answer, which can include customer details. It is hidden from logs, but it is there. Do not store it without a reason.
+
+## Eight things only you can do
+
+1. Keep credentials on the server, in a secret manager. Never put a secret key in browser code or in Git.
+2. Take the amount from your own order, never from the browser.
+3. Fulfil only when `isPaid(payment, order)` is true and you have not refunded the order. Record refunds with the order too, because [a refund made in a dashboard](/docs/refunds) may not be known here.
+4. Make order numbers hard to guess, or check on each page that the order belongs to the visitor.
+5. Limit how many requests one visitor can send. The library does not see your traffic.
+6. Protect the idempotency store and the gateway's state folder like your database. They can hold saved-card tokens.
+7. Keep agents off the machine that holds credentials. See [payments by an AI assistant](/docs/agents).
+8. Look at your provider's dashboard. The library knows only the payments you ask it about.
+
+## Scripts on the payment page can read it
+
+How exposed your page is depends on how the customer pays.
+
+| How | Providers | What a bad script on your page could do |
+| --- | --- | --- |
+| Redirect to the provider's page | Most, by default | Send the customer to a false page |
+| Fields in frames of the provider | Tap, Checkout.com | Show a false form. It cannot read the frames |
+| The provider's form inside your page | HyperPay, and Moyasar with `card: 'here'` | With Moyasar's form, read what is typed |
+
+Redirecting is the simplest to defend, and it is the default. If you put a form in your page, keep other people's scripts off that page, set a Content-Security-Policy, and pass on the `integrity` value that comes with `nextAction`.
+
+## PCI DSS
+
+No library makes anybody compliant with PCI DSS, this one included, and the project claims no certification. It is built to keep raw card data away from your server, and that is where most of the work would be. Your scope depends on your whole setup, and your acquirer or assessor decides it.
+
+One question is worth raising with them. The PCI Security Standards Council's [FAQ 1588](https://www.pcisecuritystandards.org/faqs/1588/) (read on 2026-12-23) covers merchants with an embedded payment form who use the questionnaire SAQ A. They have to confirm that their page is not open to script attacks, by protections of their own or by a confirmation from the provider about its form. Ask your provider for that confirmation if you embed one.
+
+## Local rules
+
+Using the library for your own shop is different from offering it to other merchants. In Saudi Arabia, the Saudi Central Bank publishes [rules for e-commerce payment support providers](https://rulebook.sama.gov.sa/en/node/10245), dated 24 July 2024 (read on 2026-12-23). If you plan to connect other merchants, read them first and take advice. This page is not legal advice.
+
+For personal data, know what is stored where. The library itself stores none. It sends the provider what you put in the request. An idempotency store holds the returned payments, by default for 24 hours, and the gateway's audit log holds references and amounts. Do not put personal data in `reference`.
+
+## Read the code that holds your keys
+
+You can read every line that touches your credentials, and you should: what you install is readable JavaScript, with no dependency to follow. The project's own threat model names the gaps that are open. An independent review has not taken place yet, so if your rules ask for one, plan it before you go live.
+
+## Report a problem
+
+Use **Report a vulnerability** under the Security tab of the [source repository](https://github.com/MisrajTech/bridrail), or write to [hello@misraj.ai](mailto:hello@misraj.ai). Do not describe a weakness in a public issue, and leave out real keys and customer data.

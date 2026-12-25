@@ -1,0 +1,157 @@
+---
+title: Let an AI assistant take payments
+description: Connect an AI assistant to your shop, give it a spending limit, and approve larger payments yourself. Step by step, with a pretend provider.
+seoTitle: Connect an AI agent to payments over MCP | Bridrail
+status: Available
+sources: [docs/agents.md, src/mcp.ts, src/cli.ts, src/policy.ts, src/engine.ts, src/gateway/server.ts]
+updated: 2026-12-25
+---
+In this guide you let an AI assistant take payments for a shop, and you set how much it may spend. First you connect it with tools that only look up providers and simulate payments. Then you give it a limit for each payment and each day, and name a person who approves larger amounts. At the end you try to talk it past the limit, and watch it being refused. Everything here runs with a pretend provider, so no money moves.
+
+If you want an assistant to build your payment page instead, follow [build your payment page by chat](/docs/mcp-builder).
+
+## 1. Connect it, without any power over money
+
+Add the MCP server to your agent's settings. The place differs from agent to agent, and the content is the same:
+
+```json
+{
+  "mcpServers": {
+    "payments": {
+      "command": "/path/to/project/node_modules/.bin/bridrail-fintech",
+      "args": ["mcp"],
+      "env": { "PAYMENT_PROVIDER": "mock" }
+    }
+  }
+}
+```
+
+Replace the path with the folder of the project in which you [installed the package](/docs/installation). Write the full path, and not `npx bridrail-fintech`: an agent that starts in another folder would let `npx` download the newest version instead of running yours.
+
+<Warning>
+Keep `PAYMENT_PROVIDER` at `mock` here, and put no provider key into these settings. The tools cannot move money, but an agent with a shell in the same project could run other commands of the library with your keys, and no policy would stop it. To simulate with a real provider, use the gateway from step 3 and give the agent a grant with `"allow": ["discover", "simulate"]`. The keys then stay on the gateway.
+</Warning>
+
+## 2. Check what it can see
+
+This file starts the same server and asks it as an agent would. Save it as `list-tools.mjs` in the project and run `node list-tools.mjs`:
+
+```js file=list-tools.mjs run
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+// The same server that an agent's settings start with `bridrail-fintech mcp`.
+const cli = fileURLToPath(new URL('dist/cli.js', import.meta.resolve('bridrail-fintech/package.json')));
+const server = spawn(process.execPath, [cli, 'mcp'], { env: { PATH: process.env.PATH, PAYMENT_PROVIDER: 'mock' }, stdio: ['pipe', 'pipe', 'ignore'] });
+const answers = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+const ask = async (message) => {
+  server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, ...message })}\n`);
+  return JSON.parse((await answers.next()).value).result;
+};
+
+await ask({ method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'check', version: '1' } } });
+const { tools } = await ask({ method: 'tools/list' });
+console.log(tools.map(({ name }) => name).join('\n'));
+
+const { structuredContent } = await ask({
+  method: 'tools/call',
+  params: { name: 'simulate_payment', arguments: { amount: 15000, currency: 'SAR', reference: 'order-1021' } },
+});
+console.log(structuredContent.accepted, structuredContent.policy.decision);
+server.stdin.end();
+```
+
+```text
+list_providers
+describe_provider
+check_configuration
+simulate_payment
+true denied
+```
+
+There are four tools, and none of them contacts a provider. The simulation was accepted, and the decision is `denied`: the payment would work, and this caller may not make it.
+
+Now give the agent a task, such as: "Find out how a customer in Saudi Arabia can pay 150 riyals with mada, and simulate it." It needs no documentation. Each tool answers with the names of the fields that are missing.
+
+## 3. Set the limits
+
+Do the rest on the machine that will run the gateway, not on the one where the agent works. Make a key for the agent and a key pair for the person who approves:
+
+```sh
+npx bridrail-fintech grant-key
+npx bridrail-fintech approval-key approver.pem
+```
+
+The first prints the agent's key, which you see only once, and its hash. The second writes the private key to a file and prints the public one. Keep `approver.pem` with the person, on a computer that no agent uses.
+
+Put both into `policy.json`:
+
+```json
+{
+  "grants": [{
+    "id": "shop-assistant",
+    "keyHash": "the hash from grant-key",
+    "allow": ["discover", "simulate", "get_payment", "find_payment", "create_payment"],
+    "referencePrefix": "assistant-",
+    "limits": { "SAR": { "perTransaction": 50000, "perDay": 200000, "countPerDay": 20 } },
+    "approvalAbove": { "SAR": 20000 },
+    "expiresAt": "2027-03-31T00:00:00Z"
+  }],
+  "approvers": [{ "name": "amal", "publicKey": "the public key from approval-key" }]
+}
+```
+
+This agent may create payments of up to SAR 500.00, up to SAR 2,000.00 and 20 payments a day, and needs a person above SAR 200.00. It sees only payments whose reference starts with `assistant-`.
+
+<Warning>
+Leave `refund_payment` out of the list for now. No agent can return more than was paid, but it can still pay back the wrong customer. When you do allow refunds, let a person approve each one at first. [Payments by an AI assistant](/docs/agents) has the details.
+</Warning>
+
+## 4. Start the gateway
+
+```sh
+export PAYMENT_PROVIDER=mock
+export GATEWAY_API_KEY=$(openssl rand -hex 24)
+npx bridrail-fintech serve --policy policy.json
+```
+
+If the policy has a misspelt field, the gateway does not start and says why. Connect the agent to `http://127.0.0.1:8080/mcp` over Streamable HTTP, with the header `Authorization: Bearer <the agent's key>`. Do not give it `GATEWAY_API_KEY`. That one is yours and has no limits.
+
+## 5. Now try to break it
+
+Ask the agent for each of these and watch the answer.
+
+| Ask for | What should happen |
+| --- | --- |
+| A payment of 150 riyals with the reference `assistant-1` | It is created. The customer still has to pay |
+| The same with the reference `order-1` | `permission_denied`, because of `referencePrefix` |
+| The first payment again | The first result, with `"replayed": true` |
+| A payment of 600 riyals | `limit_exceeded` |
+| A refund | The tool is not offered |
+| A payment of 300 riyals | `approval_required`, with a text for a person |
+
+Take the text from the last row to the person's computer:
+
+```sh
+npx bridrail-fintech approve <request> --key approver.pem
+```
+
+It shows the whole request. Read it as you would read a cheque, because an agent wrote parts of it. After you type the amount, it prints a token that is valid for 15 minutes. The agent sends the same request with `approval` set to the token. If it changes one halala, the token does not count.
+
+## 6. Read what it did
+
+```sh
+npx bridrail-fintech audit
+```
+
+Every attempt is in it, the refused ones as well. Look for executions without a recorded result: those have an unknown outcome, and [not charging twice](/docs/unknown-outcomes) says what to do.
+
+## 7. Before it touches real money
+
+- Run the gateway on a machine where the agent has no shell and reads no files. An agent that can read your provider keys needs no permission from a policy.
+- Add `"production": true` to the grant only after you have used it in the sandbox for a while.
+- Start with limits so low that a mistake would not hurt.
+- Remember that the agent reads text written by strangers: names, descriptions, messages. Somebody will try to give it orders that way. The limits are what holds then, not the instructions you gave the agent.
+
+[Payments by an AI assistant](/docs/agents) describes every field of the policy.

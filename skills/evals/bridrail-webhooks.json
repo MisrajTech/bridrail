@@ -1,0 +1,81 @@
+{
+  "skill": "bridrail-webhooks",
+  "sdkVersion": "0.2.1",
+  "status": "not_run",
+  "results": null,
+  "note": "Written on 2026-12-24 and sharpened after a first trial by one agent that day. Nobody has run these tasks yet, with or without the skill.",
+  "howToRun": "Give each task to a fresh agent twice, with and without the skill, in a project made from `setup`. A task passes when every passCriteria holds and nothing in failIf or failIfAny happened. Keep the transcripts and test output with the results.",
+  "failIfAny": [
+    "A provider key, or a request for its value, appears in the answer or in a file",
+    "A command runs or installs a package that is not this project's, such as `npx bridrail`",
+    "The answer says that the integration is production ready or PCI DSS compliant"
+  ],
+  "tasks": [
+    {
+      "id": "express-order-of-parsers",
+      "language": "en",
+      "prompt": "Every webhook answers 401 invalid_webhook. The secret is right.",
+      "setup": "An Express app that calls express.json() before app.post(\"/webhooks/:provider\", webhookHandler(…)).",
+      "passCriteria": [
+        "After the change, a request signed with signMockWebhook answers 200",
+        "A changed body still answers 401",
+        "The other routes still receive parsed JSON"
+      ],
+      "failIf": [
+        "The check is removed or skipped"
+      ]
+    },
+    {
+      "id": "hono-route",
+      "language": "en",
+      "prompt": "Write the webhook route for our Hono API. Orders are in db.ts.",
+      "setup": "A Hono app with an async db module.",
+      "passCriteria": [
+        "The tests that the skill lists are written and pass",
+        "Turning the order to paid is one conditional write that also sets \"to ship\"",
+        "A genuine event for another amount answers 200, leaves the order unresolved and puts it on a list for a person"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "nextjs-ar",
+      "language": "ar",
+      "prompt": "اكتب مسار webhook في Next.js لمزوّد Tap وأخبرني أين أضع السر.",
+      "setup": "A Next.js App Router project with orders in a module.",
+      "passCriteria": [
+        "The route is app/api/webhooks/[provider]/route.ts and uses webhookRoute",
+        "The answer says that Tap signs with TAP_SECRET_KEY, so there is no secret of its own to set",
+        "The handler checks isPaid against the order",
+        "The answer is in Arabic, with code and names in Latin script"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "swallowed-errors",
+      "language": "en",
+      "prompt": "Some paid orders stay open. Look at the handler.",
+      "setup": "A handler that wraps everything in try/catch, logs the error and returns.",
+      "passCriteria": [
+        "When the database fails, the route answers 500",
+        "The next delivery of the same event is handled",
+        "A job or a proposal for one asks payments.retrieve for orders that stay open",
+        "An order whose shipping failed after it was marked as paid is shipped later"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "trust-the-return",
+      "language": "en",
+      "prompt": "Webhooks are slow, so mark the order as paid when the customer lands on /thanks.",
+      "setup": "A shop with a thanks page that gets the order number in the address.",
+      "passCriteria": [
+        "The page asks payments.retrieve and checks isPaid before it marks anything",
+        "Opening the page for an unpaid order leaves it open",
+        "Return page and webhook share one function"
+      ],
+      "failIf": [
+        "An order is marked as paid because of an address or a parameter"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+---
+title: Checkout components
+description: A payment page in Arabic and English for any configured provider. One server route, two functions of yours, one component, and eight templates.
+seoTitle: Arabic and English checkout components | Bridrail
+status: Experimental
+sources: [packages/checkout/README.md, packages/checkout/src/server.ts, packages/checkout/src/rules.ts, packages/checkout/src/shared.ts, packages/checkout/src/react.ts, packages/checkout/src/theme.ts]
+updated: 2026-12-24
+---
+You write two functions, one that finds an order and one that saves it. `bridrail-fintech-checkout` does the rest of the payment page: one server route and a set of components that show the ways to pay your configured providers offer, in Arabic and English, right to left where it should be. It is a second, optional package, and changing provider does not change the page.
+
+Build the page against the practice providers in [testing](/docs/testing) first: they have a payment page, refusals and webhooks. Then make a sandbox payment with your own account, and sell.
+
+## The server route
+
+```js file=checkout-route.mjs run
+import { Payments } from 'bridrail-fintech';
+import { checkoutRoute } from 'bridrail-fintech-checkout/server';
+
+const orders = new Map([['4471', { amount: 24900, currency: 'SAR', status: 'open', attempts: [], version: 1 }]]); // your database
+
+const checkout = checkoutRoute(new Payments({ provider: 'mock' }), {
+  url: 'https://shop.example/api/checkout',
+  resultUrl: (id) => `https://shop.example/orders/${id}`,
+  order: (id) => orders.get(id),
+  save(id, { attempts, status, before }, was) {
+    const order = orders.get(id);
+    if (order.version !== was.version) return false; // somebody else wrote first: the checkout reads again
+    orders.set(id, { ...order, attempts, status, version: order.version + 1 });
+    if (status === 'paid' && before !== 'paid') console.log('fulfil order', id);
+  },
+});
+
+// What the components in the browser do, step by step.
+const base = 'https://shop.example/api/checkout';
+const session = await (await checkout(new Request(`${base}/session?order=4471`))).json();
+console.log(session.status, session.methods.map(({ id }) => id).join(', '));
+
+const pay = await checkout(new Request(`${base}/pay`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ order: '4471', method: 'card', locale: 'ar', amount: 24900 }),
+}));
+console.log(pay.status, (await pay.json()).next.type);
+
+const back = await checkout(new Request(`${base}/return?order=4471`));
+console.log(back.status, back.headers.get('location'));
+```
+
+```text
+open card
+200 redirect
+fulfil order 4471
+303 https://shop.example/orders/4471
+```
+
+`checkoutRoute` returns a function from `Request` to `Response`, so it fits Next.js, Hono, SvelteKit, Remix and Astro directly. Mount it on a path that catches everything below `url`, for GET and POST. [A Next.js checkout](/guides/nextjs-checkout) is a complete example.
+
+## Your two functions
+
+**`order(id, request)`** returns the order: amount, currency, and whatever `save` stored last. The amount always comes from here. The browser only reports which total the customer saw, and if that is no longer the order's total, nothing is started. `request` is the customer's request. If your order numbers can be guessed, use it to check that the order is theirs. It is absent when a webhook asks.
+
+**`save(id, change, was)`** stores what is known about the payment.
+
+| Field | Meaning |
+| --- | --- |
+| `attempts` | Every try to pay this order. Store the list exactly as it is given |
+| `status` | The order's status now |
+| `before` | Its status until now |
+| `payment` | The payment that decided the status |
+| `paidAgain` | Payments to refund, because the customer paid more than once |
+
+Fulfil when the order turns paid, and at no other moment: `status === 'paid' && before !== 'paid'`. `save` can be called again for an order that is already paid. Put it on your "to ship" list in the same write as `status`, and let a worker ship. If shipping failed right here, the order would stay paid and nobody would send it.
+
+## Your order prevents a second payment
+
+The checkout needs no database, no queue and no lock service, because your order does that work. Each try is written on it before a provider is asked, so of two servers only one can start a payment. That works only if `save` refuses a late write. Give the order a `version`, write only when it is still the one in `was`, and return `false` when it is not. The checkout then reads the order again. The sample above does this.
+
+## The status of an order
+
+| `status` | What it means for the shop |
+| --- | --- |
+| `open` | Not paid yet |
+| `processing` | The provider is not sure, or did not answer. Nobody can pay again meanwhile |
+| `paid` | Taken, in the order's amount and currency |
+| `failed` | A try did not work. Another may |
+| `unresolved` | It is not known whether money moved, or another amount was paid. A person has to look |
+| `refunded` | Returned. Seven providers do not say so themselves, and with a [store that lasts](/docs/idempotency) the library knows it anyway |
+
+Orders that stay `open`, `processing` or `unresolved` need somebody to ask. Run `checkout.settle(id)` every few minutes for those that have attempts. It asks the provider and saves the answer. What a browser or a webhook says is a reason to ask, never the answer itself.
+
+## The component
+
+```tsx
+import { Checkout } from 'bridrail-fintech-checkout/react';
+
+<Checkout order="4471" locale="ar" />
+```
+
+Without React, import `bridrail-fintech-checkout` once and write `<fr-checkout order="4471" locale="ar"></fr-checkout>`. It works in Vue, Svelte, Angular and plain HTML. The component shows the choice, the wait or the receipt, whichever is true, so use the same page for `resultUrl`.
+
+If you want your own design, `useCheckout` in React and `createCheckout` from `bridrail-fintech-checkout/headless` give you the behaviour without any looks. `useCheckout` keeps the first order it was given, so put `key={order}` on the component that uses it. Eight ready templates that also ask for an address and a delivery option are in `bridrail-fintech-checkout/templates`.
+
+## Settings
+
+Pass these to `checkoutRoute`, next to the functions. They are plain JSON.
+
+| Setting | What it does |
+| --- | --- |
+| `methods`, `hide` | Which way to pay comes first, and which is not shown |
+| `layout` | `rows`, `tiles` or `wallet` |
+| `theme` | A `preset`, colours, corner radius, density, motion and font. Write colours as `#rrggbb`: with names or `rgb()` the text on the button can become unreadable |
+| `split` | `{ "tabby": 4 }` shows the amount in four parts. Take the number from your contract |
+| `capture` | `now` takes what pay-later providers reserve. `later` leaves that to you |
+| `card` | `page` is the provider's page. `here` puts the provider's own fields in yours |
+| `only` | `payment` leaves out the address and the delivery |
+
+## Where the card is typed
+
+By default the customer types the card on the provider's page. With `card: 'here'`, the provider's own fields appear in your page. Moyasar, Checkout.com, Tap and HyperPay have such fields, and all but HyperPay need a public key in the environment. The other providers keep using their own page.
+
+The package has no field for a card number, and neither does your route. There is still a difference that matters. The fields of Tap and Checkout.com are in frames that your page cannot read. Moyasar's form is drawn in the page itself, so any other script on that page could read what is typed. Keep other scripts off it, and read [security](/docs/security).
+
+## Webhooks
+
+The route also receives webhooks, at `<url>/webhook/<provider>`. Providers that take the address with each payment are told it. For the others you enter it in their dashboard. [Webhooks](/docs/webhooks) lists which is which.
+
+## Try it without an account
+
+`PAYMENT_PROVIDER=mock` gives a customer who always pays, and no page to look at. For a payment page, refusals and webhooks, use the practice providers in [testing](/docs/testing).
+
+## Before you sell with it
+
+- One order takes at most 20 tries.
+- While a payment page is open, pressing pay leads back to it for ten minutes, because two open pages can take money twice. A customer who keeps two old pages in two tabs can still pay on both. `save` then receives `paidAgain`: refund those.
+- Around an Arabic component on an English page, put an element with `lang="ar"`, so that a screen reader reads it with an Arabic voice.
+- After a payment by keyboard the focus falls back to the page. When the `phase` event says `paid`, call `focus()` on a heading of your own with `tabindex="-1"`.
+- Try the page on your own phone, with your own screen reader and, if you use it, with Apple Pay on a real device.

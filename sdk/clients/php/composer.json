@@ -1,0 +1,12 @@
+{
+  "name": "bridrail/client",
+  "description": "Client for the Bridrail gateway: one contract for payment providers in the GCC and Middle East",
+  "license": "Apache-2.0",
+  "homepage": "https://rails.brdgpay.com",
+  "support": { "email": "hello@misraj.ai", "issues": "https://github.com/MisrajTech/bridrail/issues", "source": "https://github.com/MisrajTech/bridrail" },
+  "authors": [{ "name": "BrdgPay" }],
+  "keywords": ["payments", "mada", "knet", "tabby", "tamara", "moyasar", "laravel"],
+  "require": { "php": ">=8.2", "ext-curl": "*", "ext-json": "*" },
+  "autoload": { "psr-4": { "Bridrail\\": "src/" } },
+  "extra": { "laravel": { "providers": ["Bridrail\\Laravel\\BridrailServiceProvider"] } }
+}

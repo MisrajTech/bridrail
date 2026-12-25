@@ -1,0 +1,31 @@
+{
+  "name": "@bridrail/builder",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "One design, as plain JSON, and everything that is made from it: the live preview, the code for each stack, the MCP tools.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "templates": "node scripts/templates.ts",
+    "registry": "node scripts/registry.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "prove": "node test/prove.ts"
+  },
+  "dependencies": {
+    "bridrail-fintech": "file:../../vendor/bridrail-fintech-0.2.1.tgz",
+    "bridrail-fintech-checkout": "file:../../vendor/bridrail-fintech-checkout-0.2.1.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.3",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.63.0",
+    "ts-blank-space": "0.10.1",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,156 @@
+---
+title: Routing and failover
+description: When one payment provider is down, the payment goes to the next one. How Bridrail chooses, and why it stops when an answer was lost.
+seoTitle: Payment routing and failover explained | Bridrail
+status: Available
+sources: [docs/routing.md, src/router.ts, src/client.ts, src/health.ts, src/http.ts]
+updated: 2026-12-24
+---
+If you have two payment providers and one is down, the payment should go to the other. This page explains how Bridrail does that. For each payment, `create` asks which of your providers can take it, and in which order to try them. It sends the payment to the first, and moves on only when the first certainly did not process it. If the first provider's answer was lost, Bridrail stops, because the customer may already have been charged. A decline is final too.
+
+## See the decision before you pay
+
+`payments.route(request)` answers both questions from your configuration and contacts nobody. It also names a reason for every provider it leaves out. Keep that answer with the order, and "why did this go to Tap?" still has a reply a month later.
+
+```js file=routing-rules.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({
+  providers: {
+    moyasar: { credentials: { secretKey: 'sk_test_example' } },
+    tap: { credentials: { secretKey: 'sk_test_example' } },
+    myfatoorah: { credentials: { apiToken: 'example-token', country: 'KW' } },
+  },
+  routing: {
+    rules: [
+      { name: 'Kuwait', when: { currency: 'KWD' }, providers: ['myfatoorah', 'tap'] },
+      { name: 'mada', when: { currency: 'SAR', paymentMethod: 'mada' }, providers: ['moyasar', 'tap'], strategy: 'cost' },
+    ],
+    fees: { moyasar: { percent: 1.5 }, tap: { percent: 1.2 } }, // the rates in your own contracts
+  },
+});
+
+const details = { reference: 'order-1003', returnUrl: 'https://shop.example/return', customer: { firstName: 'Noura', email: 'noura@example.com' } };
+
+// `route` answers from the configuration. It contacts nobody.
+for (const request of [
+  { ...details, amount: 15000, currency: 'KWD' },
+  { ...details, amount: 15000, currency: 'SAR', paymentMethod: 'mada' },
+  { ...details, amount: 15000, currency: 'SAR', customer: undefined },
+]) {
+  const { rule, strategy, candidates, excluded } = await payments.route(request);
+  console.log(rule ?? 'no rule', strategy, candidates.join(' > '));
+  for (const { provider, reason } of excluded) console.log('  without', provider, '-', reason);
+}
+```
+
+```text
+Kuwait priority myfatoorah > tap
+mada cost tap > moyasar
+no rule priority moyasar
+  without tap - needs customer.firstName, customer.email or customer.phone
+  without myfatoorah - reports and refunds in KWD (the sandbox is always a Kuwaiti account); create the payment in KWD
+```
+
+The fees in this example are invented. The library ships no fee data, because the only rates that count are in your own contracts. Enter those.
+
+## Which providers can take it
+
+A provider is left out when any of these is true:
+
+- It does not take the currency, the country or the payment method.
+- The method belongs to one currency and the payment is in another. KNET is only for KWD and mada only for SAR.
+- It cannot reserve money (`capture: false`) or save a card, and you asked for that.
+- It needs a field that you did not send, such as the customer's phone number, or refuses its form. Send the phone number in international form, such as `+966501234567`. To save a card, Tap needs the phone, and otherwise an e-mail address is enough.
+- Its circuit breaker has paused it, because it failed several times in a row. The section on the circuit breaker below explains this.
+
+`country` means where your merchant account settles, not where the customer is. Leave it out to choose by currency alone.
+
+When nobody is left, `create` throws before anything is sent. With several providers the code is `no_route`, and `attempts` holds one reason for each. With only one candidate the error names its problem directly: `invalid_request` with the `missing` fields, `unsupported_operation`, or `provider_unavailable` when the provider is paused.
+
+## Set the order with rules
+
+`routing.rules` is a list. The first rule whose `when` matches decides, even if none of its providers can take the payment. The router does not fall through to the next rule. Without a match, the order is `routing.providers`, or else the order in which you listed the providers.
+
+A rule can match on `currency`, `country`, `paymentMethod`, `minAmount` and `maxAmount`. The amounts are inclusive and in minor units of whatever currency the payment has: `50000` is SAR 500.00 and KWD 50.000. Put `currency` into every rule that has an amount.
+
+| `strategy` | Order |
+| --- | --- |
+| `priority` | As listed. This is the default |
+| `weighted` | One provider is chosen by its weight, and the others follow for failover |
+| `cost` | The cheapest for this amount first, from `routing.fees`. A provider without a fee comes last |
+| `latency` | The fastest first, as measured by this process. A provider without a measurement goes first, so that it gets one |
+
+`weighted` does not draw a random number. It hashes your `reference`, so the same order always starts with the same provider, and you can explain later why it went there.
+
+To skip the router for one payment, set `provider` in the request. That payment is then tried with that provider only.
+
+## When it moves on, and when it stops
+
+This example uses two small providers that are written in the file. The first fails in three different ways.
+
+```js file=failover.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+import { PaymentError } from 'bridrail-fintech/connector';
+
+// Two small providers of our own, so that the example runs offline.
+const provider = (id, create) => ({
+  id, name: id, credentials: [],
+  capabilities: { checkout: 'redirect', countries: ['SA'], currencies: ['SAR'], paymentMethods: ['card'], webhook: { verification: 'signature', registration: 'dashboard' } },
+  create,
+  retrieve: async () => { throw new PaymentError('not_found', 'no such payment'); },
+});
+const works = async ({ amount, currency }) => ({ id: 'p1', status: 'requires_action', amount, currency, nextAction: { type: 'redirect', url: 'https://pay.example/p1' }, raw: {} });
+const fails = (code) => async () => { throw new PaymentError(code, `simulated ${code}`); };
+
+for (const code of ['provider_unavailable', 'declined', 'ambiguous_outcome']) {
+  const payments = new Payments({
+    connectors: [provider('north', fails(code)), provider('south', works)],
+    providers: { north: {}, south: {} },
+    sleep: async () => {}, // no waiting between tries in this example
+  });
+  try {
+    const payment = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1004', idempotencyKey: 'order-1004/try-1' });
+    console.log(code, '-> created by', payment.provider);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(code, '-> stopped,', error.outcome);
+  }
+}
+```
+
+```text
+provider_unavailable -> created by south
+declined -> stopped, not_processed
+ambiguous_outcome -> stopped, unknown
+```
+
+| What happened at the first provider | What the library does |
+| --- | --- |
+| It could not be reached: connection refused, no DNS answer, a bad certificate | Tries again up to twice, then moves on |
+| It answered 429, too many requests | Waits and tries again, then moves on. It never waits longer than 5 seconds |
+| It refused the credentials | Stops with `authentication_error` |
+| It refused the request, or declined | Stops |
+| It did not answer, closed the connection, answered 5xx, or sent something unreadable | Stops with `ambiguous_outcome` |
+
+The last row is the reason for the whole design. A timeout looks like an outage, but the provider may have created the payment, and sending it to a second provider could charge the customer twice. So the router reads how the connection failed, and stops where it cannot be sure. [Not charging twice](/docs/unknown-outcomes) goes through that case.
+
+Refused credentials stop the call on purpose. Moving on would hide a broken configuration behind a working provider. The price is that one revoked key stops every payment that starts with that provider, so set an alert for it.
+
+Set `routing.failover` to `false` to try only the first candidate.
+
+## A failing provider is left out for thirty seconds
+
+Five technical failures in a row pause a provider for 30 seconds. After that it is tried again. If the call works, the provider is back. Each try counts, so two calls with three tries each are enough to pause it. Declines, refused requests and rate limits do not count.
+
+When the pause ends, one payment is let through to test the provider. The others that arrive meanwhile go to the next provider, or fail with `provider_unavailable`. Failures are counted for each kind of request, so status checks that work do not hide payments that fail. Set an alert on `ambiguous_outcome` all the same: a pause protects the next customer, and somebody still has to look after the last one.
+
+Change the numbers with `health: { failureThreshold, cooldownMs }`. Health and latency live in the memory of each process and start empty.
+
+The breaker only affects the choice of provider for new payments. `retrieve`, `capture`, `void` and `refund` always go to the provider that holds the payment.
+
+## What does not move
+
+Failover is for creating payments. A saved card works only with the provider that issued its token. A refund goes to the provider that took the money. A capture goes to the provider that reserved it.
+
+A second provider also needs its own contract, its own test run and often more customer details. [Add a second provider](/guides/second-provider) takes you through that, and [test failover safely](/guides/safe-failover) shows how to prove the behaviour above without an outage.

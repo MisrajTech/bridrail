@@ -1,0 +1,169 @@
+---
+title: نفّذ أول عملية دفع
+description: ابنِ متجرًا صغيرًا في ملف واحد. ينشئ عملية دفع من طلب، ويرسل العميل ليدفع، ولا يسجّل الطلب على أنه مدفوع إلا إذا دُفع فعلًا.
+seoTitle: أول عملية دفع في Node.js خطوة بخطوة | Bridrail
+status: Available
+sources: [examples/node-server.mjs, src/client.ts, src/connectors/mock.ts, docs/providers.md]
+updated: 2026-12-24
+---
+أخذ المال هو النصف السهل. النصف الصعب أن تعرف أنه أُخذ، وأن أحدًا لن يُخصم منه مرة أخرى. في هذا الدليل تبني متجرًا في ملف واحد يتقن النصفين، بـ <bdi>Node.js</bdi> والحزمة ولا شيء غيرهما. يأخذ المتجر طلبًا، ويبدأ عملية دفع، ويرسل العميل إلى صفحة الدفع، ثم يسجّل الطلب على أنه مدفوع بعد أن يؤكد المزوّد ذلك. ولا يحتاج إلى حساب.
+
+يجب أن تكون الحزمة مثبّتة كما في [البدء السريع](/docs/quickstart).
+
+## 1. اكتب المتجر
+
+احفظ هذا باسم `shop.mjs`:
+
+```js file=shop.mjs run
+import { createServer } from 'node:http';
+import { Payments, isPaid, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: process.env.PAYMENT_PROVIDER ?? 'mock' });
+const orders = new Map([['1001', { amount: 15000, currency: 'SAR', attempt: 1, paid: false }]]); // your database
+const checking = 'We are checking your payment. Please do not pay again.';
+let shopUrl;
+
+/** The only place that marks an order as paid. The webhook will use it too. */
+function settleOrder(order, payment) {
+  if (order.paid || payment.status !== 'succeeded') return order.paid;
+  if (!isPaid(payment, order)) { // money came, but not this amount: nobody may pay again until a person has looked
+    order.unresolved = true;
+    console.error('Tell a person:', payment.id);
+  } else {
+    order.paid = order.toShip = true; // one write. A worker ships, and clears toShip when it is done
+    console.log('Ready to ship'); // happens once, whoever comes first
+  }
+  return order.paid;
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, shopUrl);
+  const reference = url.searchParams.get('order');
+  const order = orders.get(reference);
+  if (!order) return response.writeHead(404).end('No such order');
+  let creating = false;
+  try {
+    if (url.pathname === '/pay' && request.method === 'POST') {
+      if (order.paid) return response.end('This order is already paid.');
+      if (order.unresolved) return response.writeHead(409).end(checking);
+      if (order.paymentId) { // started before, so ask about that payment first
+        const before = await payments.retrieve(order.paymentId);
+        if (settleOrder(order, before)) return response.end('This order is already paid.');
+        if (order.unresolved) return response.writeHead(409).end(checking);
+        if (!['failed', 'canceled', 'expired'].includes(before.status)) return response.writeHead(303, { location: order.paymentPage }).end();
+        order.attempt += 1; // that attempt has ended
+      }
+      creating = true;
+      const payment = await payments.create({
+        amount: order.amount, currency: order.currency, reference, // from the order, never from the browser
+        returnUrl: `${shopUrl}/return?order=${reference}`,
+        idempotencyKey: `${reference}/try-${order.attempt}`,
+      });
+      order.paymentId = payment.id; // save both before the customer leaves
+      order.paymentPage = payment.nextAction?.url;
+      if (!order.paymentPage) throw new Error(`No payment page. The status is ${payment.status}`);
+      return response.writeHead(303, { location: order.paymentPage }).end();
+    }
+    if (url.pathname === '/return') {
+      if (order.unresolved) return response.end(checking);
+      const paid = order.paymentId ? settleOrder(order, await payments.retrieve(order.paymentId)) : false; // the address proves nothing, so ask
+      return response.end(paid ? 'Thank you. The order is paid.' : order.unresolved ? checking : 'We have not received the payment yet.');
+    }
+    return response.writeHead(404).end('Not found');
+  } catch (error) {
+    console.error(error.code, error.message);
+    const nothingCharged = creating && isPaymentError(error) && error.outcome === 'not_processed'
+      && !['idempotency_in_progress', 'provider_error'].includes(error.code);
+    if (creating && error.outcome === 'unknown') order.unresolved = true; // blocks a second payment until somebody knows
+    return response.writeHead(502).end(nothingCharged ? 'The payment could not be started. Nothing was charged.' : checking);
+  }
+});
+await new Promise((done) => server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', done));
+shopUrl = `http://127.0.0.1:${server.address().port}`;
+
+// A customer, for this example. Remove these lines to keep the shop running.
+const paid = await fetch(`${shopUrl}/pay?order=1001`, { method: 'POST', redirect: 'manual' });
+console.log(paid.status, new URL(paid.headers.get('location')).host);
+console.log(await (await fetch(`${shopUrl}/return?order=1001`)).text());
+console.log(await (await fetch(`${shopUrl}/pay?order=1001`, { method: 'POST' })).text());
+server.closeAllConnections();
+server.close();
+```
+
+نفّذ `node shop.mjs`. تمثّل الأسطر الأخيرة عميلًا يدفع:
+
+```text
+303 mock.invalid
+Ready to ship
+Thank you. The order is paid.
+This order is already paid.
+```
+
+## 2. ستة قرارات تجعله متجرًا
+
+**المبلغ يأتي من الطلب.** لا يرسل المتصفح إلا رقم الطلب. لو استطاع إرسال المبلغ، لأمكن العميل أن يدفع ريالًا واحدًا مقابل أي شيء.
+
+**يُحفظ معرّف العملية قبل أن يغادر العميل.** إذا لم يرجع المتصفح أبدًا، فما زلت تعرف العملية التي تسأل عنها. في متجر حقيقي هذان السطران كتابة في قاعدة بياناتك، فاجعلها قبل أن تجيب بالتحويل.
+
+**صفحة الرجوع تسأل.** يستطيع أي شخص أن يكتب العنوان `/return?order=1001`. لذلك يسأل `retrieve` المزوّد، وتقارن `isPaid` الحالة والمبلغ والعملة بالطلب.
+
+**المفتاح يسمّي المحاولة.** يعني `1001/try-1` أن الضغط مرتين على زر الدفع يعطي العملية نفسها والصفحة نفسها. تتذكر الحزمة المفتاح 24 ساعة، وتنساه قبل ذلك إذا أُعيد تشغيل التطبيق ولم تمرّر مخزنًا دائمًا. لذلك إذا كان للطلب عملية سابقة، سأل المتجر عنها أولًا. ولا يبدأ `1001/try-2` إلا إذا فشلت المحاولة الأولى أو أُلغيت أو انتهت مدتها. وفي متجر حقيقي احتفظ بمعرّف المحاولة القديمة أيضًا.
+
+**دالة واحدة تسجّل الطلب على أنه مدفوع.** تستدعي صفحة الرجوع `settleOrder`، وسيستدعيها إشعار <bdi>webhook</bdi> كذلك. تكتب الدالة «مدفوع» و«ينتظر التسليم» معًا، ثم تسلّم مهمة عندك ما في هذه القائمة. لو كان التسليم هنا وفشل، لبقي الطلب مدفوعًا ولم يحاول أحد من جديد.
+
+**لا يقول المتجر «لم يُخصم شيء» إلا إذا كان متأكدًا.** شرط ذلك خطأ من النوع `PaymentError` جاء من `create` وقيمة `outcome` فيه `not_processed`، وليس أحد الرمزين اللذين تذكرهما صفحة [الأخطاء](/docs/errors). وفي كل حالة أخرى يقرأ العميل «لا تدفع مرة أخرى»، حتى إذا فشل `retrieve` في صفحة الرجوع. وبعد نتيجة مجهولة يبقى الطلب موقوفًا حتى يُعرف ما حدث.
+
+## 3. أبقه يعمل وانظر إليه
+
+احذف الجزء الأخير، من التعليق الذي يذكر العميل إلى آخر الملف، ثم حدد منفذًا وشغّله:
+
+```sh
+PORT=3000 node shop.mjs
+```
+
+وأرسل طلب دفع من نافذة أخرى:
+
+```sh
+curl -i -X POST "http://127.0.0.1:3000/pay?order=1001"
+curl "http://127.0.0.1:3000/return?order=1001"
+```
+
+يجيب الطلب الأول بـ 303 وعنوان على `mock.invalid`. هذه الصفحة غير موجودة، لأن المزوّد التجريبي ليس له صفحة دفع. ويقول الثاني إن الطلب مدفوع، لأن العميل التجريبي يدفع دائمًا.
+
+## 4. أفسده قبل أن يفسده عميل
+
+غيّر مبلغ الطلب وشغّل الملف من جديد.
+
+| المبلغ | `/pay` | `/return` |
+| --- | --- | --- |
+| `15001` | 303 | «<bdi>We have not received the payment yet</bdi>.» رُفضت البطاقة |
+| `15091` | 502 ورسالة «<bdi>Nothing was charged</bdi>.» | «<bdi>We have not received the payment yet</bdi>.» |
+| `15092` | 502 ورسالة «<bdi>Please do not pay again</bdi>.» | «<bdi>Please do not pay again</bdi>.» |
+
+مع `15091` و`15092` تتوقف أسطر العميل في آخر الملف بخطأ، إذ لا صفحة ينتقل إليها. شغّل المتجر كما في الخطوة 3 واستخدم `curl` لهاتين الحالتين.
+
+تعامل صفحة الرجوع هنا البطاقة المرفوضة كأنها عملية ما زالت مفتوحة. في متجرك اقرأ `payment.status`، واعرض محاولة جديدة إذا كانت `failed` أو `canceled` أو `expired`. وتجد ما تفعله مع كل حالة في [مراحل عملية الدفع](/docs/lifecycle).
+
+## 5. جرّب مزوّدًا حقيقيًا في بيئة اختباره
+
+اضبط المزوّد ومفتاح الاختبار. الملف يقرأ `PAYMENT_PROVIDER` أصلًا، فلا تغيّر فيه شيئًا.
+
+```sh
+export PAYMENT_PROVIDER=moyasar
+export MOYASAR_SECRET_KEY=sk_test_...
+PORT=3000 node shop.mjs
+```
+
+قد تختلف ثلاثة أشياء عن المزوّد التجريبي:
+
+- **قد يحتاج إلى أكثر.** يريد كثير من المزوّدين اسم العميل أو بريده أو رقمه. ويعرض `npx bridrail-fintech providers <id>` ما يشترطه كل منهم.
+- **قد لا يستخدم التحويل.** يفترض الملف أن `nextAction.type` هو `redirect`. لكن <bdi>Amazon Payment Services</bdi> تريد نموذجًا، و<bdi>HyperPay</bdi> تريد سكربتًا. انظر [المفاهيم الأساسية](/docs/core-concepts).
+- **قد يعيد العميل بطلب <bdi>POST</bdi>.** تفعل ذلك <bdi>iyzico</bdi> ومصرف الراجحي. اجعل عنوان الرجوع يقبل <bdi>GET</bdi> و<bdi>POST</bdi>.
+
+وإذا رفضت بيئة الاختبار العملية، فنفّذ `npx bridrail-fintech simulate` بالتفاصيل نفسها، وضع الطلب بجانب توثيق المزوّد.
+
+ويجب أن يستطيع متصفحك فتح عنوان الرجوع. يعمل `http://127.0.0.1:3000` على جهازك، لكن بعض المزوّدين يشترطون <bdi>HTTPS</bdi>.
+
+## 6. العميل الذي لا يرجع
+
+لا ينتبه هذا المتجر إلى الدفع إلا إذا رجع العميل، وكثيرون لا يرجعون. الخطوة التالية أن [تستقبل إشعارات <bdi>webhook</bdi>](/guides/handle-webhooks)، فيخبرك المزوّد بنفسه. وبعدها أضف مهمة تسأل عن الطلبات التي تبقى مفتوحة، كما في [طابق عمليات الدفع](/guides/reconcile).

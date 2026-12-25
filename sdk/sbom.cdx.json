@@ -1,0 +1,289 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "library",
+      "bom-ref": "pkg:npm/bridrail-fintech@0.2.1",
+      "name": "bridrail-fintech",
+      "version": "0.2.1",
+      "purl": "pkg:npm/bridrail-fintech@0.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "rawasi",
+      "name": "@rawasi/payments",
+      "version": "39182c53ca543bf88e8f3faa61a4805c4b3cbef7",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/rawasijs/rawasi"
+        }
+      ],
+      "description": "Source adapted into: src/http.ts, src/connectors/moyasar.ts, src/connectors/tap.ts, src/connectors/paytabs.ts, src/connectors/hyperpay.ts, src/connectors/aps.ts, src/connectors/tabby.ts, src/connectors/tamara.ts, src/connectors/geidea.ts, src/connectors/clickpay.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "paykernel",
+      "name": "PayKernel",
+      "version": "a7487d959c1a6caf3b56b59f94759cd4323c6de4",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/paykernel/paykernel"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/tap.ts, src/connectors/myfatoorah.ts, src/connectors/paymob.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "iyzipay-node",
+      "name": "iyzipay",
+      "version": "npm:2.0.72",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/iyzico/iyzipay-node"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/iyzico.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "checkout-sdk-node",
+      "name": "checkout-sdk-node",
+      "version": "npm:5.11.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/checkout/checkout-sdk-node"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/checkout.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "paymob-skill",
+      "name": "Paymob-AI-Integration-Skill",
+      "version": "174b95ac5faca2eaae8a4941e5a1dfc1e1232680",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/PaymobAccept/Paymob-AI-Integration-Skill"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/paymob.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "rs-thawani",
+      "name": "rs-thawani",
+      "version": "6506f7cf2c90f20cc9524188b1c507258837f561",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/ahmed-wahaibi/rs-thawani"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/thawani.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "thawani-node",
+      "name": "thawani-node",
+      "version": "npm:1.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/w7shdev/thawani"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/thawani.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "active-merchant",
+      "name": "Active Merchant",
+      "version": "a0214be588f12b03ca2cf5b6cf989730f5baa227",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/activemerchant/active_merchant"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/hyperpay.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "connector-service",
+      "name": "Juspay connector-service",
+      "version": "452ec7819781ee583f64322ef3bf12e27359520c",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/juspay/connector-service"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/checkout.ts, src/connectors/noon.ts, src/connectors/tamara.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "arb-laravel",
+      "name": "ARB-Payment-Gateway",
+      "version": "7cde8c2a637773618792b0955b9c0c321d188ec6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/egyjs/ARB-Payment-Gateway"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/alrajhi.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "alrajhi-laravel",
+      "name": "alrajhi-payment-gateway",
+      "version": "b15de255e060fd4bb2786803593796f09f0c18bf",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/YacoubAl-hardari/alrajhi-payment-gateway"
+        }
+      ],
+      "description": "Source adapted into: src/connectors/alrajhi.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "riyal",
+      "name": "riyal",
+      "version": "npm:1.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pooyagolchian/riyal"
+        }
+      ],
+      "description": "Source adapted into: packages/checkout/src/currency.ts"
+    },
+    {
+      "type": "library",
+      "bom-ref": "dirham",
+      "name": "dirham",
+      "version": "npm:1.5.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pooyagolchian/dirham"
+        }
+      ],
+      "description": "Source adapted into: packages/checkout/src/currency.ts"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/bridrail-fintech@0.2.1",
+      "dependsOn": []
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+---
+title: Stores and business software
+description: Take payments in the software your shop already uses, such as WooCommerce or Odoo. Three ways to connect it, and what to do if yours is not listed.
+seoTitle: Connect payments to your store or ERP | Bridrail
+status: Experimental
+sources: [docs/gateway.md, docs/webhooks.md, docs/frameworks.md, src/gateway/server.ts, openapi.json]
+updated: 2026-12-24
+---
+If your shop runs on WooCommerce, or your invoices live in Odoo, you can take payments through your own provider with Bridrail and have the result written back to the order. The [list of integrations](/integrations) shows what is ready for each product today and the steps for it. This page explains how they work, so that you can choose one or connect software that is not on the list.
+
+## Three ways to connect
+
+| Way | Good for | What you do |
+| --- | --- | --- |
+| A ready extension | A shop on a platform that lets you add extensions | Install the files, enter your settings, choose Bridrail as a way to pay |
+| The gateway | Software that can send a web request, such as an ERP or an automation tool | Run [the gateway](/docs/gateway) beside it, and call it |
+| Your own code | A shop that you write yourself | Call the SDK where the order is made. [Take your first payment](/guides/first-payment) shows it |
+
+An extension uses the gateway too. So in the first two ways you run one small server of your own, and your payment provider's keys stay on it. The store or the ERP never sees them.
+
+## What happens when a customer pays
+
+1. Your software asks the gateway for a payment, with the amount, the currency and the order number.
+2. The gateway answers with an address, and your software sends the customer there.
+3. The customer pays on the provider's page and comes back.
+4. The provider tells the gateway. The gateway checks that the message is genuine and tells your software, in the same form for every provider.
+5. Your software compares the amount and the currency with the order, and marks it as paid.
+
+The customer coming back in step 3 proves nothing. Only step 4, or asking the gateway, does.
+
+## Software that is not on the list
+
+Two questions decide it. Can it send a web request when an order is made? Can it receive one when an order is paid? If both answers are yes, you can connect it today.
+
+To ask for a payment, send this to the gateway. The order number is the key, so sending the same order again within 24 hours returns the first payment:
+
+```sh
+curl http://127.0.0.1:8080/v1/payments \
+  -H "Authorization: Bearer $GATEWAY_API_KEY" \
+  -d '{"amount": 15000, "currency": "SAR", "reference": "order-1012", "returnUrl": "https://shop.example/return"}'
+```
+
+Send the customer to `nextAction.url` in the answer. The amount is in the smallest unit, so `15000` is SAR 150.00 and KWD 15.000. [Money and currencies](/docs/money) has the table.
+
+To hear when it is paid, set `WEBHOOK_FORWARD_URL` and `WEBHOOK_FORWARD_SECRET` on the gateway. It then sends each genuine event to your software with a signature that you can check. If your software can only ask and never receive, ask for the payment every few minutes until it is settled: `GET /v1/payments/{paymentId}`.
+
+## Rules that every integration keeps
+
+- **The amount comes from the order,** never from the customer's browser.
+- **One order number, one payment.** A second attempt after a declined card gets a key of its own.
+- **After `ambiguous_outcome` the order waits.** Nobody pays again until somebody knows what happened.
+- **A refund is written on the order** in your software as well, not only at the provider.
+- **A paid order ships once,** even if the message arrives twice.
+
+If you connect something new, share it. One integration that you wrote for your shop saves the same work for everybody who uses that software. [Contribute](/contribute) says how.

@@ -1,0 +1,123 @@
+---
+title: المبالغ والعملات
+description: المبلغ عدد صحيح بأصغر وحدة في العملة. الرقم 15000 يعني 150.00 ريالًا أو 15.000 دينارًا كويتيًا، والتحويل لا يمر بفاصلة عائمة.
+seoTitle: المبالغ بالهللة والفلس وخانات العملات | Bridrail
+status: Available
+sources: [src/money.ts, src/client.ts, docs/providers.md, src/connectors/checkout.ts, src/connectors/myfatoorah.ts, packages/checkout/src/messages.ts]
+updated: 2026-12-24
+---
+مئة وخمسون ريالًا وخمسة عشر دينارًا كويتيًا رقم واحد هنا: `15000`. كل مبلغ في هذه الحزمة عدد صحيح بأصغر وحدة في العملة، وهي الهللة في الريال السعودي والفلس في الدينار الكويتي. الريال مئة هللة والدينار ألف فلس، وعند هذا الصفر الواحد يتعثّر كود الدفع في منطقتنا. أما كتابة الرقم بالصيغة التي يريدها المزوّد فمهمة الوصلة.
+
+الكسور العشرية في <bdi>JavaScript</bdi> ليست دقيقة: ناتج `19.99 * 100` هو `1998.9999999999998`. تقريب واحد في غير موضعه يكفي ليصبح الطلب ناقصًا هللة، فلا يُحسب مدفوعًا أبدًا. أما العدد الصحيح فليس فيه ما يُقرَّب.
+
+## حوّل عند الإدخال والعرض فقط
+
+استخدم أصغر وحدة في كل مكان: في قاعدة بياناتك وفي حساباتك وفي كل استدعاء. ولا تحوّل إلا حيث يقرأ إنسان مبلغًا أو يكتبه.
+
+```js file=minor-units.mjs run
+import { currencyDigits, fromDecimal, toDecimal } from 'bridrail-fintech';
+
+console.log(currencyDigits('SAR'), currencyDigits('KWD'), currencyDigits('JPY'));
+
+// Minor units to decimal text, for a page or a report.
+console.log(toDecimal(15000, 'SAR'));
+console.log(toDecimal(15000, 'KWD'));
+
+// Decimal text to minor units, without a floating-point step.
+console.log(fromDecimal('19.99', 'SAR'));
+console.log(fromDecimal('1.250', 'KWD'));
+
+// More decimals than the currency has: undefined, not a rounded guess.
+console.log(fromDecimal('19.999', 'SAR'));
+console.log(19.99 * 100);
+```
+
+```text
+2 3 0
+150.00
+15.000
+1999
+1250
+undefined
+1998.9999999999998
+```
+
+تعيد `toDecimal` نصًا لا رقمًا، لأن الرقم `15.000` في <bdi>JavaScript</bdi> هو `15`. وتعيد `fromDecimal` القيمة `undefined` إذا لم يكن النص مبلغًا واضحًا، أو كانت خاناته العشرية أكثر مما للعملة. عامل `undefined` على أنها «اسأل من جديد»، وليست صفرًا. ولا تقرّب أي من الدالتين شيئًا.
+
+## الخانات العشرية لكل عملة
+
+| الخانات | العملات |
+| --- | --- |
+| 3 | <bdi>KWD</bdi>، <bdi>BHD</bdi>، <bdi>OMR</bdi>، <bdi>JOD</bdi>، <bdi>IQD</bdi>، <bdi>TND</bdi>، <bdi>LYD</bdi> |
+| 2 | <bdi>SAR</bdi>، <bdi>AED</bdi>، <bdi>QAR</bdi>، <bdi>EGP</bdi>، <bdi>TRY</bdi>، <bdi>LBP</bdi>، <bdi>SYP</bdi>، <bdi>YER</bdi>، <bdi>ILS</bdi>، <bdi>MAD</bdi>، <bdi>DZD</bdi>، <bdi>IRR</bdi>، <bdi>USD</bdi>، <bdi>EUR</bdi>، <bdi>GBP</bdi>، <bdi>CHF</bdi>، <bdi>INR</bdi>، <bdi>PKR</bdi> |
+| 0 | <bdi>JPY</bdi> |
+
+هذا الجدول جزء من الحزمة، وكُتب باليد عمدًا. دالة `Intl` في <bdi>JavaScript</bdi> تتبع عادات العرض، فتقول إن الدينار العراقي بلا خانات عشرية، بينما يحدد له <bdi>ISO 4217</bdi> ثلاثًا. والعملة التي ليست في الجدول تُرفض بالخطأ `invalid_request`، لأن خطأ واحدًا في عدد الخانات يضاعف المبلغ عشر مرات أو ألف مرة. ووجود العملة في الجدول لا يعني أن مزوّدًا يقبلها، فهذا يفحصه [التوجيه](/docs/routing) على حدة.
+
+## ما الذي يُرفض
+
+يجب أن يكون المبلغ عددًا صحيحًا موجبًا. الكسر والنص والصفر كلها تُرفض قبل إرسال أي شيء.
+
+```js file=bad-amounts.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+for (const amount of [150.5, '15000', 0]) {
+  try {
+    await payments.create({ amount, currency: 'SAR', reference: 'order-1002' });
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(error.code, '-', error.message);
+  }
+}
+```
+
+```text
+invalid_request - amount must be a positive whole number of minor units (15000 for SAR 150.00), got 150.5
+invalid_request - amount must be a positive whole number of minor units (15000 for SAR 150.00), got 15000
+invalid_request - amount must be a positive whole number of minor units (15000 for SAR 150.00), got 0
+```
+
+انتبه إلى السطر الثاني. كان المبلغ نصًا، `'15000'`، وهذا ما تحصل عليه من حقل في نموذج أو من متغير بيئة. حوّله بـ `Number()` وتحقق منه، أو اقرأه من الطلب في قاعدة بياناتك.
+
+والعملة ثلاثة أحرف كبيرة مثل `SAR`. أما `sar` فتُرفض.
+
+## المتصفح لا يحدد السعر
+
+خذ المبلغ من الطلب المسجّل عندك على الخادم. لا تأخذه من المتصفح أبدًا، حتى لو كان في حقل مخفي، لأن العميل يستطيع تغييره.
+
+وبعد الدفع قارن. لا تكون `isPaid(payment, order)` صحيحة إلا إذا كانت الحالة `succeeded` وتطابق المبلغ والعملة مع الطلب تمامًا. من دفع ريالًا واحدًا لطلب قيمته 150 ريالًا عنده عملية دفع ناجحة، لكن طلبه غير مدفوع.
+
+## الضريبة والشحن والأصناف
+
+`taxAmount` و`shippingAmount` و`unitAmount` لكل صنف أجزاء من `amount`، ولا تُضاف إليه. ويشترط مزوّدو الدفع الآجل إرسال الأصناف. لا تتأكد الحزمة من أن مجموع الأجزاء يساوي المبلغ، فتأكد منه بنفسك.
+
+## القسمة والنسب
+
+احسب بأعداد صحيحة، وقرر أين يذهب الباقي. تقسيم 100.00 ريال على ثلاث دفعات هو `3334 + 3333 + 3333`، لا `3333.33` ثلاث مرات. وفي النسب اضرب أولًا، ثم قرّب مرة واحدة:
+
+```js
+const vat = Math.round((amount * 15) / 115); // the tax inside a price that includes 15%
+```
+
+يحسب هذا السطر ضريبة القيمة المضافة الداخلة في سعر يشمل 15%.
+
+## حدود يضيفها بعض المزوّدين
+
+| المزوّد | الحد |
+| --- | --- |
+| <bdi>Checkout.com</bdi> | في العملات ذات الخانات الثلاث يجب أن ينتهي المبلغ بالرقم `0` |
+| <bdi>MyFatoorah</bdi> | عملة الحساب فقط. وبيئة الاختبار فيها بالدينار الكويتي دائمًا |
+| <bdi>Paymob</bdi> | عملة منطقة الحساب فقط. عُمان مستبعدة لأن خاناتها العشرية فيها غير مؤكدة |
+| <bdi>Geidea</bdi> | عملة منطقة الحساب فقط |
+| <bdi>Paylink</bdi> | خمسة ريالات سعودية على الأقل |
+
+المزوّد الذي لا يستطيع أخذ المبلغ يُستبعد قبل إرسال أي طلب، وتذكر `route` السبب.
+
+<Warning>
+تستخدم مكوّنات صفحة الدفع الجدول نفسه، فما يراه العميل هو ما يُخصم منه. ويظهر الدينار العراقي بخاناته الثلاث: الرقم `3000000` يعني 3,000.000 دينار. ولا أحد هناك يدفع بالفلس، فاجعل آخر ثلاث خانات أصفارًا.
+</Warning>
+
+## الاسترداد والتحصيل
+
+كلاهما يأخذ المبلغ بأصغر وحدة أيضًا. وإذا لم تذكر المبلغ استخدمت الحزمة كل ما تبقى. انظر [الاسترداد](/docs/refunds) و[مراحل عملية الدفع](/docs/lifecycle).

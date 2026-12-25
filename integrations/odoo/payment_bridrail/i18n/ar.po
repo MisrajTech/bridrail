@@ -1,0 +1,156 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+#. module: payment_bridrail
+#: model:ir.model.fields,field_description:payment_bridrail.field_payment_provider__bridrail_url
+msgid "Gateway address"
+msgstr "عنوان البوابة"
+
+#. module: payment_bridrail
+#: model:ir.model.fields,help:payment_bridrail.field_payment_provider__bridrail_url
+msgid "For example http://127.0.0.1:8080. Keep the gateway on a private network."
+msgstr "مثال: http://127.0.0.1:8080. اترك البوابة داخل شبكة خاصة."
+
+#. module: payment_bridrail
+#: model:ir.model.fields,field_description:payment_bridrail.field_payment_provider__bridrail_key
+msgid "Gateway key"
+msgstr "مفتاح البوابة"
+
+#. module: payment_bridrail
+#: model:ir.model.fields,help:payment_bridrail.field_payment_provider__bridrail_key
+msgid "GATEWAY_API_KEY of the gateway."
+msgstr "قيمة GATEWAY_API_KEY في البوابة."
+
+#. module: payment_bridrail
+#: model:ir.model.fields,field_description:payment_bridrail.field_payment_provider__bridrail_webhook_secret
+msgid "Webhook secret"
+msgstr "سر إشعارات webhook"
+
+#. module: payment_bridrail
+#: model:ir.model.fields,help:payment_bridrail.field_payment_provider__bridrail_webhook_secret
+msgid "WEBHOOK_FORWARD_SECRET of the gateway. Its WEBHOOK_FORWARD_URL is the address of this Odoo, followed by /payment/bridrail/webhook"
+msgstr "قيمة WEBHOOK_FORWARD_SECRET في البوابة. أما WEBHOOK_FORWARD_URL فهو عنوان نظام Odoo هذا متبوعًا بـ /payment/bridrail/webhook"
+
+#. module: payment_bridrail
+#: model:ir.model.fields,field_description:payment_bridrail.field_payment_provider__bridrail_provider
+msgid "Provider"
+msgstr "المزوّد"
+
+#. module: payment_bridrail
+#: model:ir.model.fields,help:payment_bridrail.field_payment_provider__bridrail_provider
+msgid "For example tap. Empty: the gateway chooses."
+msgstr "مثال: tap. وإن تركته فارغًا اختارت البوابة."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_provider.py:0
+msgid "The gateway answers. Environment: %(environment)s. Ready: %(ready)s."
+msgstr "البوابة تعمل. البيئة: %(environment)s. المزوّدون الجاهزون: %(ready)s."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_provider.py:0
+msgid "This provider is set to the other mode in Odoo. Make them the same."
+msgstr "وضع هذا المزوّد في Odoo مختلف عن بيئة البوابة. اجعلهما متطابقين."
+
+#. module: payment_bridrail
+#: model:ir.model.fields,field_description:payment_bridrail.field_payment_transaction__bridrail_doubt
+msgid "Unresolved"
+msgstr "معلّقة"
+
+#. module: payment_bridrail
+#: model:ir.model.fields.selection,name:payment_bridrail.selection__payment_transaction__bridrail_doubt__asking
+msgid "No answer yet: the same question is asked again"
+msgstr "لم يصل جواب بعد، ونكرر السؤال نفسه"
+
+#. module: payment_bridrail
+#: model:ir.model.fields.selection,name:payment_bridrail.selection__payment_transaction__bridrail_doubt__lost
+msgid "Nobody knows: look in the provider's dashboard"
+msgstr "النتيجة مجهولة: راجع لوحة المزوّد"
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "Your payment is being checked. Please do not pay again."
+msgstr "نتحقق من دفعتك. نرجو ألا تدفع مرة أخرى."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "%(reference)s was not started, and no money moved: %(reason)s"
+msgstr "لم تبدأ العملية %(reference)s ولم ينتقل أي مبلغ: %(reason)s"
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "The payment was declined. Nothing was taken."
+msgstr "رُفضت عملية الدفع، ولم يُخصم منك شيء."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "The payment could not be started. Nothing was taken."
+msgstr "تعذّر بدء الدفع، ولم يُخصم منك شيء."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "Nobody knows whether %(reference)s went through (%(code)s). Look for this reference in the provider's dashboard before you take or return any more money."
+msgstr "نتيجة العملية %(reference)s مجهولة (%(code)s). ابحث عن هذا المرجع في لوحة المزوّد قبل أن تحصّل أو تعيد أي مبلغ آخر."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "Refund %s has no answer yet. Look it up before you return any more money."
+msgstr "لم يصل جواب بعد عن الاسترداد %s. راجعه قبل أن تعيد أي مبلغ آخر."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "The provider has not confirmed this yet."
+msgstr "لم يؤكد المزوّد هذه العملية بعد."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "The provider refused this refund. The customer has not received it."
+msgstr "رفض المزوّد هذا الاسترداد، ولم يصل المبلغ إلى العميل."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "The same question is still being asked. Wait for its answer."
+msgstr "ما زلنا نكرر السؤال نفسه. انتظر الجواب."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "%(user)s checked the provider's dashboard: no money moved for %(reference)s."
+msgstr "راجع %(user)s لوحة المزوّد: لم ينتقل أي مبلغ في العملية %(reference)s."
+
+#. module: payment_bridrail
+#. odoo-python
+#: code:addons/payment_bridrail/models/payment_transaction.py:0
+msgid "No money moved."
+msgstr "لم ينتقل أي مبلغ."
+
+#. module: payment_bridrail
+#: model_terms:ir.ui.view,arch_db:payment_bridrail.payment_provider_form
+msgid "Check the gateway"
+msgstr "تحقق من البوابة"
+
+#. module: payment_bridrail
+#: model_terms:ir.ui.view,arch_db:payment_bridrail.payment_transaction_form
+msgid "I looked in the provider's dashboard: no money moved"
+msgstr "راجعت لوحة المزوّد: لم ينتقل أي مبلغ"
+
+#. module: payment_bridrail
+#: model_terms:ir.ui.view,arch_db:payment_bridrail.payment_transaction_form
+msgid "Only say so if you have looked. The customer can pay again afterwards."
+msgstr "أكّد ذلك فقط إن كنت قد راجعت اللوحة، فبعدها يستطيع العميل أن يدفع من جديد."

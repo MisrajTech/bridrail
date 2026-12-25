@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- "Card" is the provider's whole page. The others lead straight to one way to pay; switch on those your provider offers. -->
+    <record id="payment_method_card" model="payment.method">
+        <field name="name">Card</field>
+        <field name="code">card</field>
+        <field name="sequence">10</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">full_only</field>
+        <field name="support_refund">partial</field>
+    </record>
+    <record id="payment_method_mada" model="payment.method">
+        <field name="name">mada</field>
+        <field name="code">mada</field>
+        <field name="sequence">20</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
+        <field name="supported_country_ids" eval="[Command.set([ref('base.sa')])]"/>
+        <field name="supported_currency_ids" eval="[Command.set([ref('base.SAR')])]"/>
+    </record>
+    <record id="payment_method_knet" model="payment.method">
+        <field name="name">KNET</field>
+        <field name="code">knet</field>
+        <field name="sequence">20</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
+        <field name="supported_country_ids" eval="[Command.set([ref('base.kw')])]"/>
+        <field name="supported_currency_ids" eval="[Command.set([ref('base.KWD')])]"/>
+    </record>
+    <record id="payment_method_benefit" model="payment.method">
+        <field name="name">BENEFIT</field>
+        <field name="code">benefit</field>
+        <field name="sequence">20</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
+        <field name="supported_country_ids" eval="[Command.set([ref('base.bh')])]"/>
+        <field name="supported_currency_ids" eval="[Command.set([ref('base.BHD')])]"/>
+    </record>
+    <record id="payment_method_omannet" model="payment.method">
+        <field name="name">OmanNet</field>
+        <field name="code">omannet</field>
+        <field name="sequence">20</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
+        <field name="supported_country_ids" eval="[Command.set([ref('base.om')])]"/>
+        <field name="supported_currency_ids" eval="[Command.set([ref('base.OMR')])]"/>
+    </record>
+    <record id="payment_method_naps" model="payment.method">
+        <field name="name">NAPS</field>
+        <field name="code">naps</field>
+        <field name="sequence">20</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
+        <field name="supported_country_ids" eval="[Command.set([ref('base.qa')])]"/>
+        <field name="supported_currency_ids" eval="[Command.set([ref('base.QAR')])]"/>
+    </record>
+    <record id="payment_method_stcpay" model="payment.method">
+        <field name="name">stc pay</field>
+        <field name="code">stcpay</field>
+        <field name="sequence">30</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">none</field>
+        <field name="support_refund">partial</field>
+        <field name="supported_country_ids" eval="[Command.set([ref('base.sa')])]"/>
+        <field name="supported_currency_ids" eval="[Command.set([ref('base.SAR')])]"/>
+    </record>
+    <record id="payment_method_tabby" model="payment.method">
+        <field name="name">Tabby</field>
+        <field name="code">tabby</field>
+        <field name="sequence">40</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">full_only</field>
+        <field name="support_refund">partial</field>
+    </record>
+    <record id="payment_method_tamara" model="payment.method">
+        <field name="name">Tamara</field>
+        <field name="code">tamara</field>
+        <field name="sequence">40</field>
+        <field name="provider_id" ref="payment_provider_bridrail"/>
+        <field name="image" type="bytes" file="payment/static/img/card.png"/>
+        <field name="support_manual_capture">full_only</field>
+        <field name="support_refund">partial</field>
+    </record>
+</odoo>

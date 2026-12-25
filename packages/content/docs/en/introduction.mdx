@@ -1,0 +1,74 @@
+---
+title: Introduction
+description: Bridrail is an open source payments SDK. One call works with 17 payment providers in the Middle East, with your own accounts and keys.
+seoTitle: What is Bridrail? Payments SDK for the Middle East
+status: Available
+sources: [README.md, src/client.ts, src/payment.ts, docs/verification.md, docs/providers.md]
+updated: 2026-12-25
+---
+A shop that opens in Riyadh, then in Kuwait, then in Cairo writes the same payment integration three times. Bridrail is an open source payments SDK (Apache-2.0) by BrdgPay that lets you write it once: one call works with 17 payment providers in the Middle East, on your own server, with your own accounts and keys. It is built to become the open foundation for payments in the region.
+
+It is a JavaScript and TypeScript library. You call it to start a payment, read its status, refund it and check webhooks. It turns each call into the request that your provider expects, and turns the answer back into one shape. The money goes from the customer to the provider to you, and never through us.
+
+The packages are called `bridrail-fintech` and `bridrail-fintech-checkout`, so those are the names you see in code.
+
+```js file=one-call.mjs run
+import { payment } from 'bridrail-fintech';
+
+payment.configure({ provider: 'mock' }); // or leave this out and set PAYMENT_PROVIDER
+
+const created = await payment({ amount: 15000, currency: 'SAR', reference: 'order-1000' });
+console.log(created.provider, created.status, created.nextAction.type);
+```
+
+It prints:
+
+```text
+mock requires_action redirect
+```
+
+The `mock` provider in this example is built in. It needs no account and no network, and it takes no money. The next step after a payment is created is always the customer's: `nextAction` says where to send them.
+
+## What it takes off your hands
+
+Every provider is reasonable on its own. The trouble starts between two of them, in small differences that cost money.
+
+- **Amounts.** Some providers want `150.00`, some want `15000`, and a Kuwaiti dinar has a thousand fils. You always pass whole minor units. The connector writes what its provider reads.
+- **Statuses.** Each provider has its own words for "paid". Here there are eleven statuses, and a word that a connector does not know becomes `unknown`, never `succeeded`.
+- **Lost answers.** A request can time out after the provider has acted on it. The library calls that `ambiguous_outcome`, and never sends the payment to another provider. It knows when to stop, and [Not charging twice](/docs/unknown-outcomes) shows how it knows.
+- **Webhooks.** Each provider proves its webhooks in a different way. One function checks them all, on the raw bytes.
+
+## Where it stops, on purpose
+
+Bridrail is software, and you run it. It is not a payment company and not a party to the payment: it holds no money, no card numbers and no ledger. Subscriptions, payouts and dashboards belong in projects that build on it. Your contract, your compliance with PCI DSS and with a regulator's rules stay where they have always been, between you, your provider and your acquirer.
+
+## What exists today
+
+| Part | Status |
+| --- | --- |
+| The library, `bridrail-fintech`, version 0.2.1 | Available |
+| 17 provider connectors | Experimental |
+| The `mock` provider, for trying things offline | Available |
+| The gateway: REST, and MCP (the protocol that lets AI agents use tools), over HTTP | Available |
+| Checkout components, `bridrail-fintech-checkout` | Experimental |
+| Client for Python, `bridrail-fintech` on PyPI | Available |
+| Clients for Go, Rust, PHP, Java and Ruby | Available as source, in no package index |
+| Publication on npm: `bridrail-fintech`, `bridrail-fintech-checkout` and `bridrail-fintech-mcp`, version 0.2.1 | Available |
+| Connectors for 11 more providers, and a .NET client | Planned |
+
+**Experimental** means that a connector passes its tests against prepared answers, built from documentation, official SDKs and open source clients, and has no recorded sandbox payment yet. Yours can be the first: make one with your own test keys before you rely on a connector, by the eight steps in [Testing](/docs/testing).
+
+The seventeen are Moyasar, Tap Payments, PayTabs, HyperPay, MyFatoorah, Paymob, Checkout.com, iyzico, Thawani Pay, Amazon Payment Services, noon payments, Tabby, Tamara, ClickPay, Al Rajhi Bank, Geidea and Paylink. The project is independent of all of them, and none has endorsed it.
+
+## Four rules, and the rest follows
+
+Everything else in this documentation is one of these, looked at closely.
+
+1. Amounts are whole numbers of the smallest unit. `15000` is SAR 150.00 and KWD 15.000.
+2. A customer who returns to your site has proved nothing. Ask with `retrieve`, and fulfil only when `isPaid(payment, order)` is true.
+3. Give every change an `idempotencyKey`, so that a repeated call is not a second payment. Keys live for 24 hours, and a restart forgets them unless you pass a [store that lasts](/docs/idempotency).
+4. After `ambiguous_outcome`, find out what happened. Do not try again and do not switch provider.
+
+## Where to go next
+
+Run your first payment in the [quickstart](/docs/quickstart): one file, no account. If you like to know the parts before you turn the key, read [core concepts](/docs/core-concepts). If your application speaks Python, PHP, Go, Java, Ruby or Rust, start with the [gateway](/docs/gateway).

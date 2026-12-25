@@ -1,0 +1,118 @@
+---
+title: مراحل عملية الدفع
+description: إحدى عشرة حالة تصف كل ما يحدث لعملية الدفع. ما تسمح به كل واحدة، ولماذا succeeded وحدها تعني أن المال أُخذ.
+seoTitle: حالات عملية الدفع والحجز والتحصيل | Bridrail
+status: Available
+sources: [src/types.ts, src/client.ts, src/connectors/tabby.ts, src/connectors/tamara.ts, docs/providers.md, src/web.ts]
+updated: 2026-12-24
+---
+إحدى عشرة كلمة تصف كل ما يمكن أن يحدث لعملية دفع، أيًا كان المزوّد الذي أخذها. واحدة منها فقط تعني أن المال أُخذ: `succeeded`. تبدأ العملية بالحالة `requires_action` لأن على العميل أن يفعل شيئًا، وكل حالة بعدها تقول لك ما تفعله: سلّم، أو انتظر، أو حصّل المبلغ، أو دع العميل يحاول من جديد، أو اعرف ما حدث.
+
+## الحالات الإحدى عشرة
+
+| الحالة | ما تعنيه | ما تفعله |
+| --- | --- | --- |
+| `requires_action` | بقي على العميل شيء يفعله | أرسله إلى `nextAction`، أو انتظر |
+| `processing` | المزوّد يعمل عليها، أو يراجعها موظف عنده | انتظر، ولا تدع العميل يدفع مرة أخرى |
+| `authorized` | المبلغ محجوز ولم يُؤخذ | حصّله بـ `capture` أو ألغِ حجزه بـ `void` |
+| `succeeded` | أُخذ المال | سلّم الطلب إذا كانت `isPaid` صحيحة ولم تكن قد رددت مبلغه |
+| `partially_refunded` | رُدّ جزء من المبلغ | لا شيء |
+| `refunded` | رُدّ المبلغ كله | لا شيء |
+| `voided` | أُلغي الحجز | لا شيء |
+| `failed` | رفضها البنك أو المزوّد | اعرض محاولة جديدة بمفتاح جديد |
+| `canceled` | أوقفها العميل أو المتجر | اعرض محاولة جديدة |
+| `expired` | أُغلقت صفحة الدفع دون استخدام | اعرض محاولة جديدة |
+| `unknown` | قال المزوّد شيئًا لا يُقرأ بأمان | لا تسلّم ولا تخصم مرة أخرى، و[اعرف ما حدث](/docs/unknown-outcomes) |
+
+```text
+requires_action --> processing --> succeeded --> partially_refunded --> refunded
+       |                |
+       |                +--> authorized --> succeeded     (capture)
+       |                          |
+       |                          +-------> voided        (void)
+       |
+       +--> failed, canceled, expired
+```
+
+قد تتخطى العملية بعض المراحل. تنتقل عملية البطاقة عادة من `requires_action` إلى `succeeded` مباشرة.
+
+<Warning>
+تظل <bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>HyperPay</bdi> و<bdi>iyzico</bdi> و<bdi>MyFatoorah</bdi> و<bdi>Thawani</bdi> ومصرف الراجحي تسمّي العملية المستردة مدفوعة. فتضيف الحزمة ما تعرفه من استردادات، وتبقى الحالة هنا صحيحة ما دام عندها [مخزن دائم](/docs/idempotency). وسجّل كل استرداد مع الطلب عندك أيضًا.
+</Warning>
+
+## ثلاث طرق لتعرف الحالة
+
+1. **يرجع العميل.** استدعِ `retrieve` في صفحة الرجوع. الزيارة نفسها لا تثبت شيئًا، لأن أي شخص يستطيع فتح هذا العنوان.
+2. **يصل إشعار <bdi>webhook</bdi>.** يغطي هذا العميل الذي دفع وأغلق المتصفح. انظر [إشعارات <bdi>webhook</bdi>](/docs/webhooks).
+3. **تسأل أنت.** شغّل مهمة كل بضع دقائق على الطلبات المفتوحة التي لها معرّف عملية، واستدعِ `retrieve` لكل منها. يغطي هذا حالة عميل غادر وإشعار ضاع.
+
+استخدم الطرق الثلاث معًا، فكل واحدة تسدّ ثغرة في الأخريين، وقد تصل بأي ترتيب. واكتب الكود الذي يسجّل الطلب على أنه مدفوع بحيث يعمل مرتين دون ضرر.
+
+## احجز اليوم وحصّل يوم الشحن
+
+مع `capture: false` يحجز المزوّد المبلغ فقط. تأخذه بـ `capture` عند الشحن، أو تعيده بـ `void`.
+
+```js file=reserve.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const reserve = (reference) => payments.create({ amount: 15000, currency: 'SAR', reference, capture: false, idempotencyKey: reference });
+
+const shipped = await reserve('order-1008');
+console.log((await payments.retrieve(shipped.id)).status);
+const captured = await payments.capture(shipped.id, { amount: 12000, idempotencyKey: 'order-1008/capture' });
+console.log(captured.status, captured.amount);
+
+const outOfStock = await reserve('order-1009');
+const released = await payments.void(outOfStock.id, { idempotencyKey: 'order-1009/void' });
+console.log(released.status);
+```
+
+```text
+authorized
+succeeded 12000
+voided
+```
+
+- إذا استدعيت `capture` دون مبلغ أُخذ كل المحجوز. والمبلغ الأقل ممكن فقط إذا كان المزوّد يدعمه (`capabilities.partialCapture`).
+- لا يعمل `capture` إلا على عملية حالتها `authorized`. وفي أي حالة أخرى يرمي `invalid_request` ولا يرسل شيئًا.
+- يلغي `void` الحجز. ويستخدمه بعض المزوّدين أيضًا لإلغاء عملية لم تُسوَّ بعد.
+- أعطِ كليهما `idempotencyKey`. ضياع جواب التحصيل قد يعني أن المال أُخذ.
+
+للحجز نهاية، والبنك هو من يحددها. حصّل المبلغ مبكرًا، ولا تعتمد على عدد ثابت من الأيام.
+
+الوصلات التي تستطيع الحجز من صفحة الدفع هي <bdi>Tap</bdi> و<bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>HyperPay</bdi> و<bdi>Checkout.com</bdi> و<bdi>iyzico</bdi> و<bdi>noon</bdi>. أما تابي وتمارا فتحجزان دائمًا، كما في القسم التالي. ومع غير هؤلاء يُستبعد الطلب الذي فيه `capture: false` قبل إرسال أي شيء.
+
+## تابي وتمارا تحجزان دائمًا
+
+لا تأخذ أي منهما المال فورًا في أي حال. تنتهي موافقة العميل بالحالة `authorized` حتى لو لم تطلب ذلك، ولا يصبح المال لك إلا بعد `capture`.
+
+<Warning>
+إذا أضفت تابي أو تمارا وانتظرت `succeeded`، فلن يكتمل أي طلب عبرهما، وسينتهي الحجز. تعامل مع `authorized` قبل أن تفعّلهما. تجد ذلك في `describe(provider)` في الحقل `capabilities.needsCapture`.
+</Warning>
+
+والتحصيل عند تمارا يعني أيضًا أن البضاعة شُحنت، فلا تحصّل إلا عندما يكون ذلك صحيحًا. ولا تقبل أي منهما إلا تحصيل المبلغ كاملًا.
+
+ويحصّل [مسار صفحة الدفع](/docs/checkout) هذه الحجوزات عنك، إلا إذا ضبطت `capture: 'later'`.
+
+## تحصيل يكتمل لاحقًا
+
+تقبل <bdi>Checkout.com</bdi> طلبات `capture` و`void` فورًا وتنفّذها بعد ذلك، فتعيد الحالة `processing`. انتظر الإشعار أو اسأل من جديد بـ `retrieve` قبل أن تسجّل أن المال أُخذ. وقد تجيب <bdi>Paymob</bdi> بالطريقة نفسها.
+
+## أنواع الأحداث في الإشعارات
+
+لكل حدث نوع `type` يتبع حالة العملية.
+
+| حالة العملية | نوع الحدث |
+| --- | --- |
+| `requires_action` و`processing` | `payment.pending` |
+| `partially_refunded` و`refunded` | `payment.refunded` |
+| أي حالة أخرى | `payment.` ثم الحالة، مثل `payment.succeeded` |
+
+وأحداث الاسترداد نفسه هي `refund.succeeded` و`refund.pending` و`refund.failed` و`refund.unknown`. أما الإشعار الصحيح الذي لا يخص عملية دفع فنوعه `other`.
+
+## ماذا تقول للعميل إذا فشلت
+
+تحمل العملية التي حالتها `failed` غالبًا حقل `failure`. وقيمة `reason` فيه موحّدة بين المزوّدين: `insufficient_funds` أو `expired_card` أو `wrong_details` أو `limit` أو `not_allowed` أو `authentication` أو `refused`.
+
+اعرض للعميل ما يستطيع التصرف بناءً عليه، مثل «انتهت صلاحية هذه البطاقة». ومع `refused` اكتفِ بأن العملية رُفضت، فربما يشتبه البنك في احتيال، وهذا لا مكان له على الصفحة. وبعض المزوّدين يبلّغون عن الفشل دون سبب، فلا تفترض أن `failure` موجود دائمًا.

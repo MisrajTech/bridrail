@@ -1,0 +1,72 @@
+{
+ "actions": [],
+ "creation": "2026-12-24 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "gateway_url",
+  "gateway_key",
+  "webhook_secret",
+  "reference_prefix",
+  "provider"
+ ],
+ "fields": [
+  {
+   "fieldname": "gateway_url",
+   "fieldtype": "Data",
+   "label": "Gateway address",
+   "reqd": 1,
+   "description": "For example http://127.0.0.1:8080. Keep the gateway on a private network."
+  },
+  {
+   "fieldname": "gateway_key",
+   "fieldtype": "Password",
+   "label": "Gateway key",
+   "reqd": 1,
+   "description": "GATEWAY_API_KEY of the gateway"
+  },
+  {
+   "fieldname": "webhook_secret",
+   "fieldtype": "Password",
+   "label": "Webhook secret",
+   "reqd": 1
+  },
+  {
+   "fieldname": "reference_prefix",
+   "fieldtype": "Data",
+   "label": "Reference prefix",
+   "reqd": 1,
+   "default": "FR-",
+   "description": "In front of the document's number at the provider. Give every site its own, and do not change it later."
+  },
+  {
+   "fieldname": "provider",
+   "fieldtype": "Data",
+   "label": "Provider",
+   "description": "For example tap. Empty: the gateway chooses."
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-24 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Bridrail Payments",
+ "name": "Bridrail Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1
+}

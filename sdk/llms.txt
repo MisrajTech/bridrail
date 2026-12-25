@@ -1,0 +1,67 @@
+# Bridrail
+
+> One contract for payment providers in the GCC and Middle East: SDK, REST, MCP and command line on one engine. TypeScript, no runtime dependencies, Apache-2.0. Version 0.2.1.
+
+```js
+import { payment } from 'bridrail-fintech';
+const result = await payment({ provider: 'moyasar', amount: 15000, currency: 'SAR', reference: 'order_123' }); // SAR 150.00
+// Send the customer to result.nextAction, then trust only: await payment.retrieve(result.id)
+```
+
+- Amounts are whole minor units. `status: "succeeded"` is the only proof of payment.
+- Never repeat a request that failed with `outcome: "unknown"`, and never send it to another provider.
+- Refunds of one payment never come to more than was paid. A payment that was refunded is not paid: `isPaid` says so.
+- For real money pass a `store` that lasts: `import { FileStore, PostgresState, redisStore } from 'bridrail-fintech/store'`.
+- Never handle card numbers. Credentials live in the environment, never in a prompt or a request.
+- Connectors are tested against prepared answers, not yet against provider sandboxes.
+
+## Without reading any documentation
+
+- MCP: `npx --no-install bridrail-fintech mcp` (discover and simulate; executing needs `--policy` and `--grant`)
+- Command line: `npx --no-install bridrail-fintech help`, `npx --no-install bridrail-fintech help create-payment`
+
+## Docs
+
+- [Operations](docs/operations.md): every operation, field and error
+- [Agents](docs/agents.md): MCP setup, grants, limits, approvals, audit
+- [Providers](docs/providers.md): countries, currencies, methods, known limits
+- [Safety](docs/safety.md): how duplicate charges are prevented
+- [Frameworks and languages](docs/frameworks.md): Next.js, Hono, NestJS, FastAPI, Laravel, Spring; Python, Go, Rust, PHP, Java, Ruby
+- [Checkout](packages/checkout/README.md): an optional page to pay on, for any framework, with every configured provider; [a whole shop](examples/store/README.md)
+- [Saudi Arabia](docs/saudi-arabia.md): central bank registers, and what each connector covers
+- [Comparison](docs/comparison.md), [Standards and local rules](docs/compliance.md)
+- [Webhooks](docs/webhooks.md), [Routing](docs/routing.md), [Gateway](docs/gateway.md)
+- [Stores](docs/stores.md): keys and refunds that outlast the process, in files, PostgreSQL or Redis
+- [Skill: accept payments](skills/accept-payments/SKILL.md)
+
+## Machine-readable
+
+- [schemas.json](schemas.json): input and output of every operation, and errors
+- [openapi.json](openapi.json): the REST gateway
+- [registry/providers.json](registry/providers.json): providers, credentials, abilities, evidence
+- [policy.schema.json](policy.schema.json): what an agent may do
+
+## Providers
+
+- moyasar: Moyasar. SA. Set MOYASAR_SECRET_KEY
+- tap: Tap Payments. SA AE KW BH QA OM JO EG. Set TAP_SECRET_KEY
+- paytabs: PayTabs. SA AE EG OM JO KW IQ MA QA. Set PAYTABS_SERVER_KEY, PAYTABS_PROFILE_ID, PAYTABS_REGION
+- hyperpay: HyperPay. SA AE JO EG BH KW QA OM. Set HYPERPAY_ACCESS_TOKEN, HYPERPAY_ENTITY_ID
+- myfatoorah: MyFatoorah. KW BH JO OM AE SA QA EG. Set MYFATOORAH_API_TOKEN, MYFATOORAH_COUNTRY
+- paymob: Paymob. EG SA AE. Set PAYMOB_SECRET_KEY, PAYMOB_PUBLIC_KEY, PAYMOB_INTEGRATION_IDS, PAYMOB_REGION
+- checkout: Checkout.com. AE SA KW BH QA OM JO EG. Set CHECKOUT_SECRET_KEY
+- iyzico: iyzico. TR. Set IYZICO_SECRET_KEY, IYZICO_API_KEY
+- thawani: Thawani Pay. OM. Set THAWANI_SECRET_KEY, THAWANI_PUBLISHABLE_KEY
+- aps: Amazon Payment Services (PayFort). AE SA EG JO KW QA OM BH. Set APS_REQUEST_PHRASE, APS_RESPONSE_PHRASE, APS_ACCESS_CODE, APS_MERCHANT_IDENTIFIER
+- noon: noon payments. AE SA EG. Set NOON_API_KEY, NOON_BUSINESS_ID, NOON_APPLICATION_ID, NOON_REGION
+- tabby: Tabby (pay in 4). SA AE KW. Set TABBY_SECRET_KEY, TABBY_MERCHANT_CODE, TABBY_REGION
+- tamara: Tamara. SA AE KW BH OM. Set TAMARA_API_TOKEN
+- clickpay: ClickPay. SA. Set CLICKPAY_SERVER_KEY, CLICKPAY_PROFILE_ID
+- alrajhi: Al Rajhi Bank (neoleap). SA. Set ALRAJHI_TRANPORTAL_PASSWORD, ALRAJHI_TRANPORTAL_ID, ALRAJHI_RESOURCE_KEY
+- geidea: Geidea. SA EG AE. Set GEIDEA_API_PASSWORD, GEIDEA_PUBLIC_KEY, GEIDEA_REGION
+- paylink: Paylink. SA. Set PAYLINK_SECRET_KEY, PAYLINK_API_ID
+
+## Contributing
+
+- [AGENTS.md](AGENTS.md): how to work in this repository
+- [Connector guide](docs/connectors.md)

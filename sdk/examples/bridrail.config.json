@@ -1,0 +1,12 @@
+{
+  "environment": "sandbox",
+  "providers": { "moyasar": {}, "tap": {}, "myfatoorah": {}, "mock": {} },
+  "defaults": { "returnUrl": "https://shop.example/return", "locale": "ar" },
+  "routing": {
+    "rules": [
+      { "name": "Kuwait", "when": { "currency": "KWD" }, "providers": ["myfatoorah", "tap"] },
+      { "name": "mada", "when": { "currency": "SAR", "paymentMethod": "mada" }, "providers": ["moyasar", "tap"], "strategy": "cost" }
+    ],
+    "fees": { "moyasar": { "percent": 1.0 }, "tap": { "percent": 1.5 } }
+  }
+}

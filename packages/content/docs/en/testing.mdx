@@ -1,0 +1,166 @@
+---
+title: Testing and sandbox
+description: Test declines, lost answers, webhooks and refunds on your own computer, without an account. Then make a payment in your provider's sandbox.
+seoTitle: Test payments without an account or network | Bridrail
+status: Available
+sources: [src/connectors/mock.ts, src/testing/index.ts, src/testing/simulator.ts, src/client.ts, docs/verification.md, scripts/sandbox.mjs]
+updated: 2026-12-24
+---
+You can test nearly everything that goes wrong with a payment on your own computer, without an account. The built-in `mock` provider gives you any result you ask for: type an amount that ends in `92`, for example, and the answer is lost. Practice providers add a payment page and webhooks. The last step belongs to the real provider. No connector has a recorded sandbox payment yet, so yours can be the first, and it is the one that proves your account works.
+
+| Step | What it shows | Network |
+| --- | --- | --- |
+| `mock` provider | Your code handles every result | None |
+| `simulate` | What would be sent, and to whom | None |
+| Practice providers | The whole path, with a page and webhooks | Your computer |
+| The provider's sandbox | The provider accepts it | The provider |
+
+## The last two digits choose the result
+
+The last two digits of the amount choose the result.
+
+```js file=outcomes.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock', sleep: async () => {} });
+
+for (const amount of [15000, 15001, 15002, 15003, 15091, 15092]) {
+  try {
+    const { id } = await payments.create({ amount, currency: 'SAR', reference: `test-${amount}`, idempotencyKey: `test-${amount}/try-1` });
+    const { status, failure } = await payments.retrieve(id);
+    console.log(amount, status, failure?.reason ?? '');
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(amount, error.code, error.outcome);
+  }
+}
+```
+
+```text
+15000 succeeded
+15001 failed refused
+15002 processing
+15003 expired
+15091 provider_unavailable not_processed
+15092 ambiguous_outcome unknown
+```
+
+The mock customer always finishes before you ask, so `retrieve` never returns `requires_action`. The whole payment is stored inside its id, so a restart does not lose it. For the same reason it does not remember refunds. The mock provider refuses to run in production.
+
+`signMockWebhook` from `bridrail-fintech/testing` signs a webhook body, so that you can call your own route. [Webhooks](/docs/webhooks) shows it.
+
+## See the request without sending it
+
+`simulate` runs the real connector up to the moment of sending. It validates, chooses the provider, estimates fees from your own rates and shows the request. It contacts nobody.
+
+```js file=simulate.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' } });
+
+const simulation = await payments.simulate({
+  amount: 15000, currency: 'SAR', reference: 'order-1013', returnUrl: 'https://shop.example/return',
+});
+console.log(simulation.accepted, simulation.provider, simulation.checkout);
+console.log(simulation.wouldSend.method, simulation.wouldSend.url);
+console.log(simulation.ifNoAnswer);
+
+const refused = await payments.simulate({ amount: 15000, currency: 'EGP', reference: 'order-1014' });
+console.log(refused.accepted, refused.problem.code, refused.problem.message);
+```
+
+```text
+true moyasar redirect
+POST https://api.moyasar.com/v1/invoices
+The call fails with ambiguous_outcome. No other provider is tried.
+false unsupported_operation moyasar does not take EGP
+```
+
+`ifNoAnswer` says in advance what would happen if this provider never answered. Read it for each provider you add. With Paylink, `wouldSend` shows only the login that comes first, and Al Rajhi's request is encrypted, so neither lets you read the payment. `wouldSend` has no headers, so it holds no keys, but it can hold customer details.
+
+## Test the failures that a sandbox cannot show
+
+`fakeFetch` replaces the network in a test. It gives your answers in order and records what was sent. Its errors `refused`, `timeout` and `reset` cover the failures that a sandbox rarely shows you.
+
+```js
+import { Payments } from 'bridrail-fintech';
+import { fakeFetch } from 'bridrail-fintech/testing';
+
+const fetch = fakeFetch({ error: 'timeout' });
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' }, fetch });
+```
+
+[Test failover safely](/guides/safe-failover) has two complete tests that use it.
+
+## Twelve practice providers on your computer
+
+One command starts practice versions of Moyasar, Tap, HyperPay, Checkout.com, PayTabs, ClickPay, Paylink, MyFatoorah, Paymob, Thawani, Tabby and Tamara, with payment pages, webhooks and a dashboard:
+
+```sh
+npx bridrail-fintech sandbox --shop http://localhost:3000
+```
+
+Your shop talks to them as it would to the real ones. On the payment page you type a test card, and its last digits decide what the bank does:
+
+| Card | What happens |
+| --- | --- |
+| `4000 0000 0001 0000` | Approved |
+| `4000 0000 0001 0030` | The bank asks first, as in 3-D Secure |
+| `4000 0000 0001 0051` | Not enough money |
+| `4000 0000 0001 0090` | Processing for a while, then paid |
+| `4000 0000 0001 0041` | The customer closes the page |
+
+The options `--copies`, `--shuffle`, `--forge` and `--webhook-delay` make the webhooks misbehave. In a test, start the same providers from code:
+
+```js file=practice.mjs run
+import { Payments } from 'bridrail-fintech';
+import { startSimulator } from 'bridrail-fintech/testing';
+
+const simulator = await startSimulator(); // a free port on this computer
+const payments = new Payments({ provider: 'tap', credentials: { secretKey: 'sk_test_practice' }, fetch: simulator.fetch });
+
+const { id, nextAction } = await payments.create({
+  amount: 15000, currency: 'SAR', reference: 'order-1015', returnUrl: 'https://shop.example/return',
+  customer: { firstName: 'Noura', email: 'noura@example.com' },
+});
+console.log('before:', (await payments.retrieve(id)).status);
+
+// A person would open nextAction.url and press a button. This presses "declined".
+await fetch(nextAction.url, { method: 'POST', body: new URLSearchParams({ do: 'declined' }), redirect: 'manual' });
+const { status, failure } = await payments.retrieve(id);
+console.log('after:', status, failure.reason);
+
+await simulator.close();
+```
+
+```text
+before: requires_action
+after: failed insufficient_funds
+```
+
+For a running shop, use the command above and give the shop `simulatorFetch('http://127.0.0.1:4700')` as its `fetch`. Switch it on with a variable that production never has.
+
+Practice shows that your code is right. It cannot show that a provider agrees, because both sides here were written from the same documentation. For that there is one more step.
+
+## The provider's sandbox, in eight steps
+
+Do this for every provider before you take real money from it.
+
+1. Set the provider's test keys and leave `PAYMENT_ENVIRONMENT` at `sandbox`.
+2. Create a payment with your own application, and pay it with one of the provider's test cards.
+3. Check that `retrieve` gives `succeeded` and that `isPaid` is true. That compares status, amount and currency.
+4. Check that the `reference` came back unchanged.
+5. Receive the webhook on an address that the provider can reach, such as a tunnel to your computer.
+6. Pay with a card that is declined, and look at what your customer sees.
+7. Refund a part, then the rest.
+8. If you use KWD, BHD, OMR, JOD, IQD, TND or LYD, do steps 2 and 3 in that currency. Three decimals are where conversions go wrong.
+
+Write down the date and the provider's answers, without keys. That note is worth more than it looks: shared with the project, it becomes the first recorded proof for that connector. A successful run with one provider says nothing about another.
+
+## Five habits for your test suite
+
+- Create the client inside the test, so that no idempotency key or paused provider is carried over.
+- Pass `sleep: async () => {}` to skip the waiting between tries.
+- Pass `now` to move the clock, for example past the end of a circuit breaker's pause.
+- Test the unknown outcome first. It is the one that costs money, and it is easy to produce: an amount that ends in `92`.
+- For a connector of your own, run the [conformance suite](/guides/write-a-connector).

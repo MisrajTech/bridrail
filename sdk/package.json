@@ -1,0 +1,160 @@
+{
+  "name": "bridrail-fintech",
+  "version": "0.2.1",
+  "description": "Bridrail: one contract for payment providers in the GCC and the Middle East, for applications and AI agents. SDK, REST, MCP and command line on one small engine, with no dependencies.",
+  "keywords": [
+    "payments",
+    "payment",
+    "payment gateway",
+    "payment-gateway",
+    "payment sdk",
+    "payment orchestration",
+    "checkout",
+    "middle east",
+    "gcc",
+    "mena",
+    "saudi arabia",
+    "saudi-arabia",
+    "uae",
+    "kuwait",
+    "egypt",
+    "mada",
+    "knet",
+    "benefit",
+    "omannet",
+    "meeza",
+    "stc pay",
+    "apple pay",
+    "bnpl",
+    "tabby",
+    "tamara",
+    "moyasar",
+    "tap payments",
+    "hyperpay",
+    "paytabs",
+    "myfatoorah",
+    "paymob",
+    "checkout.com",
+    "noon",
+    "geidea",
+    "clickpay",
+    "paylink",
+    "thawani",
+    "iyzico",
+    "amazon payment services",
+    "webhooks",
+    "idempotency",
+    "failover",
+    "payment routing",
+    "refunds",
+    "mcp",
+    "model context protocol",
+    "ai agents",
+    "ai-agents",
+    "fintech",
+    "typescript",
+    "nodejs"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MisrajTech/bridrail.git",
+    "directory": "sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/MisrajTech/bridrail/issues",
+    "email": "hello@misraj.ai"
+  },
+  "author": "BrdgPay",
+  "homepage": "https://rails.brdgpay.com",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "sideEffects": false,
+  "bin": {
+    "bridrail-fintech": "dist/cli.js",
+    "bridrail": "dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "default": "./dist/store.js"
+    },
+    "./connector": {
+      "types": "./dist/connector.d.ts",
+      "default": "./dist/connector.js"
+    },
+    "./agent": {
+      "types": "./dist/agent.d.ts",
+      "default": "./dist/agent.js"
+    },
+    "./gateway": {
+      "types": "./dist/gateway/server.d.ts",
+      "default": "./dist/gateway/server.js"
+    },
+    "./web": {
+      "types": "./dist/web.d.ts",
+      "default": "./dist/web.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./registry.json": "./registry/providers.json",
+    "./openapi.json": "./openapi.json",
+    "./schemas.json": "./schemas.json",
+    "./policy.schema.json": "./policy.schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "registry/providers.json",
+    "openapi.json",
+    "schemas.json",
+    "policy.schema.json",
+    "llms.txt",
+    "skills/accept-payments",
+    "docs/stores.md",
+    "docs/safety.md",
+    "docs/webhooks.md",
+    "THIRD_PARTY_NOTICES.md",
+    "NOTICE",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs && node scripts/registry.mjs && node scripts/contract.mjs && node scripts/clients.mjs",
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=85 \"test/**/*.test.ts\"",
+    "test:dist": "node scripts/smoke-dist.mjs",
+    "budgets": "node scripts/budgets.mjs",
+    "sbom": "node scripts/sbom.mjs",
+    "sandbox": "node scripts/sandbox.mjs",
+    "check": "npm run check:generated && npm run typecheck && npm run coverage && npm run build && npm run test:dist && npm run budgets",
+    "prepack": "npm run build",
+    "check:generated": "node scripts/generate.mjs --check && node scripts/registry.mjs --check && node scripts/contract.mjs --check && node scripts/clients.mjs --check",
+    "reproducible": "node scripts/reproducible.mjs",
+    "test:clients": "node scripts/test-clients.mjs",
+    "checkout": "npm run build && npm install --prefix packages/checkout --no-audit --no-fund && npm run build --prefix packages/checkout && npm test --prefix packages/checkout",
+    "studio": "npm run checkout && npm run studio --prefix packages/checkout"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "typescript": "^5.9.0"
+  }
+}

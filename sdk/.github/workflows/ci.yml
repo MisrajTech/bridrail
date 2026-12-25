@@ -1,0 +1,97 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      # Generated files, types, tests with coverage limits, build, clean install, size and speed budgets.
+      - run: npm run check
+      - run: npm audit --audit-level=high
+  runtimes:
+    # The tests need a Node.js that runs TypeScript. Older ones get the built package instead.
+    runs-on: ubuntu-latest
+    strategy: { matrix: { node: [20, 24] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: '${{ matrix.node }}' }
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: for example in quickstart failures demos/1-switch-provider demos/2-agent-discovers demos/3-agent-executes; do node examples/$example.mjs; done
+  checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build
+      - run: npm ci && npm run check
+        working-directory: packages/checkout
+      # One compiled shop, every configuration, in the Chrome that the runner has.
+      - run: npm ci && npm install --no-save puppeteer-core && npm run build && CHROME=$(which google-chrome) node browser-test.mjs
+        working-directory: examples/store
+        env: { NEXT_TELEMETRY_DISABLED: 1 }
+      - run: npm install --prefix "$RUNNER_TEMP/tools" vue svelte @angular/core @angular/compiler @angular/common @angular/platform-browser rxjs react react-dom motion esbuild puppeteer-core axe-core card-validator moyasar-payment-form@2.3.4 && TOOLS="$RUNNER_TEMP/tools" node test/cards-reference.mjs && TOOLS="$RUNNER_TEMP/tools" CHROME=$(which google-chrome) npm run test:browser
+        working-directory: packages/checkout
+  servers:
+    # Several shop servers that share nothing but the shop's orders, with one of them killed on the way.
+    runs-on: ubuntu-latest
+    services:
+      postgres: { image: 'postgres:16', env: { POSTGRES_HOST_AUTH_METHOD: trust }, ports: ['5432:5432'], options: '--health-cmd pg_isready --health-interval 2s --health-retries 30' }
+      redis: { image: 'redis:7', ports: ['6379:6379'], options: '--health-cmd "redis-cli ping" --health-interval 2s --health-retries 30' }
+    env: { DATABASE_URL: 'postgres://postgres@127.0.0.1:5432/postgres', REDIS_URL: 'redis://127.0.0.1:6379' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build && npm install --ignore-scripts --prefix "$RUNNER_TEMP/tools" pg redis
+      # The stores that ship with the package, on the real ones, and the example for a gateway on several machines.
+      - run: npx tsc --noEmit --strict --target es2022 --module nodenext --types node examples/postgres-state.ts && TOOLS="$RUNNER_TEMP/tools" node --test test/stores.test.ts
+      - run: npm ci && npm run build && TOOLS="$RUNNER_TEMP/tools" node test/servers.mjs && STORIES=3000 node --test test/integrity.test.ts
+        working-directory: packages/checkout
+      # For the log: nothing fails on a slow runner.
+      - run: node scripts/load.mjs
+  webkit:
+    # The engine that Safari is made with. It is not an iPhone: try one by hand before a release.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends webkit2gtk-driver xvfb
+      - run: npm ci --ignore-scripts && npm run build
+      - run: npm ci && npm run build && npm install --prefix "$RUNNER_TEMP/tools" axe-core && ENGINE=webkit TOOLS="$RUNNER_TEMP/tools" node test/templates.mjs && ENGINE=webkit TOOLS="$RUNNER_TEMP/tools" node test/cards.mjs
+        working-directory: packages/checkout
+  clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      # The runner image has Python, Go, Rust, PHP, Java 17 and Ruby.
+      - run: npm ci --ignore-scripts
+      - run: pip install --break-system-packages pytest fastapi httpx mypy && (cd clients/python && mypy --strict src/bridrail)
+      - run: npm run test:clients -- python go rust php java ruby
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: docker build -t bridrail-fintech .
+      - run: |
+          docker run -d --name gateway -p 8080:8080 -e PAYMENT_PROVIDER=mock -e GATEWAY_API_KEY=a-long-enough-gateway-key bridrail-fintech
+          for i in $(seq 20); do curl -fs http://127.0.0.1:8080/health && exit 0; sleep 1; done; docker logs gateway; exit 1
+  reproducible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: npm run reproducible

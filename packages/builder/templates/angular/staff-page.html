@@ -1,0 +1,126 @@
+<main class="shop staff" [attr.lang]="locale()" [attr.dir]="dirOf(locale())">
+  <nav>
+    @for (one of pages; track one.id) {
+      <a [href]="linkTo(one.id)" [attr.aria-current]="one.id === view() ? 'page' : null">{{ one.title[locale()] }}</a>
+    }
+  </nav>
+  @if (page(); as page) {
+    <h1>{{ page.title[locale()] }}</h1>
+    <p role="status">{{ notice() }}</p>
+    @if (orders().length > 0) {
+      <!--@if table-->
+      @if (page.kind === 'table') {
+        <div class="scroll" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                @for (column of page.columns; track column) {
+                  <th scope="col">{{ labelOf(column, locale()) }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (order of orders(); track order.reference) {
+                <tr [attr.data-status]="order.status">
+                  @for (column of page.columns; track column) {
+                    <td [class]="column">
+                      <ng-container *ngTemplateOutlet="cell; context: { order, column }" />
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      <!--@end-->
+      <!--@if cards-->
+      @if (page.kind === 'cards') {
+        <ul class="cards">
+          @for (order of orders(); track order.reference) {
+            <li [attr.data-status]="order.status">
+              <dl>
+                @for (column of page.columns; track column) {
+                  <div [class]="column">
+                    <dt>{{ labelOf(column, locale()) }}</dt>
+                    <dd><ng-container *ngTemplateOutlet="cell; context: { order, column }" /></dd>
+                  </div>
+                }
+              </dl>
+            </li>
+          }
+        </ul>
+      }
+      <!--@end-->
+      <!--@if timeline-->
+      @if (page.kind === 'timeline') {
+        <ol class="timeline">
+          @for (order of orders(); track order.reference) {
+            <li [attr.data-status]="order.status">
+              <time [attr.datetime]="order.createdAt">{{ textOf(order, 'createdAt', locale()) }}</time>
+              <p>
+                @for (column of page.columns; track column) {
+                  @if (column !== 'createdAt') {
+                    <span [class]="column"><ng-container *ngTemplateOutlet="cell; context: { order, column }" /></span>
+                  }
+                }
+              </p>
+            </li>
+          }
+        </ol>
+      }
+      <!--@end-->
+      <!--@if chart-->
+      @if (page.kind === 'chart') {
+        <!-- What was taken on each day. Every value is also in the table below it. -->
+        <figure class="chart">
+          <figcaption>
+            <fr-price [attr.amount]="chart().sum" currency="__CURRENCY__" [attr.locale]="locale()"></fr-price>
+          </figcaption>
+          <svg
+            [attr.viewBox]="'0 0 ' + size.width + ' ' + size.height"
+            role="img"
+            [attr.aria-label]="page.title[locale()]"
+          >
+            <line x1="0" [attr.x2]="size.width" [attr.y1]="size.floor" [attr.y2]="size.floor" />
+            @for (bar of chart().bars; track bar.label; let index = $index) {
+              @if (bar.total > 0) {
+                <path [attr.d]="bar.path" />
+              }
+              @if (index % 3 === 1) {
+                <text [attr.x]="bar.middle" [attr.y]="size.height - 8">{{ bar.label }}</text>
+              }
+            }
+          </svg>
+          <table>
+            <tbody>
+              @for (bar of chart().bars; track bar.label) {
+                @if (bar.total > 0) {
+                  <tr>
+                    <th scope="row">{{ bar.label }}</th>
+                    <td>
+                      <fr-price [attr.amount]="bar.total" currency="__CURRENCY__" [attr.locale]="locale()"></fr-price>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </figure>
+      }
+      <!--@end-->
+    }
+  } @else {
+    <h1>{{ words[locale()].noPage }}</h1>
+  }
+</main>
+<!--@if table || cards || timeline-->
+
+<ng-template #cell let-order="order" let-column="column">
+  @if (isMoney(column)) {
+    <fr-price [attr.amount]="order[column]" [attr.currency]="order.currency" [attr.locale]="locale()"></fr-price>
+  } @else {
+    <bdi>{{ textOf(order, column, locale()) }}</bdi>
+  }
+</ng-template>
+<!--@end-->

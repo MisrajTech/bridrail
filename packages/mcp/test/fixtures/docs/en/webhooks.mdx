@@ -1,0 +1,25 @@
+---
+title: Webhooks
+description: Pass the raw body, and the library proves that a webhook is genuine before your code runs.
+status: Available
+sources: [docs/webhooks.md, src/web.ts]   # paths inside sdk
+updated: 2026-12-23
+---
+A webhook is believed only after its signature was checked on the raw bytes. See [Not charging twice](/docs/unknown-outcomes).
+
+<Warning>Mount the route before any JSON parser.</Warning>
+
+## Raw body
+
+Parsing and re-serialising the body breaks the signature.
+
+```js
+# not a heading, <bdi>kept</bdi> as it is
+await payments.webhooks.handle({ body, headers, url }, handler);
+```
+
+## Repeats
+
+An event runs your function once. Status: <Status value="Experimental" />
+
+Run `npx bridrail-fintech doctor`.

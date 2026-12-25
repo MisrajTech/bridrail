@@ -1,0 +1,98 @@
+---
+title: Installation
+description: Install the SDK from npm on Node.js 20.19 or later. No runtime dependencies, types included, and the command line comes with it.
+seoTitle: Install the Bridrail payments SDK for Node.js
+status: Available
+sources: [package.json, packages/checkout/package.json, docs/frameworks.md, README.md]
+updated: 2026-12-25
+---
+Install Bridrail and your `node_modules` grows by one folder. Neither of its packages has a runtime dependency, so the code that sits next to your payment keys is the code you chose, and nobody else's. Both are on npm, in version 0.2.1:
+
+```sh
+npm install bridrail-fintech
+```
+
+To pin the exact version, which we advise for payment code, add `--save-exact`. For Python, run `pip install bridrail-fintech`: it is a client for the [gateway](/docs/gateway). The clients for Go, Rust, PHP, Java and Ruby are in no package index, and come as source.
+
+## Install without the npm registry
+
+If your builds may not reach npm, use the packages as files. They are in the [`vendor` folder](https://github.com/MisrajTech/bridrail/tree/main/vendor) of the source repository, with the same bytes as version 0.2.1 on npm. You can also build both yourself, in its `sdk` folder:
+
+```sh
+npm ci
+npm run checkout
+npm pack
+npm pack ./packages/checkout
+```
+
+`npm run checkout` builds both packages and runs the checkout's tests. The two `npm pack` commands write `bridrail-fintech-0.2.1.tgz` and `bridrail-fintech-checkout-0.2.1.tgz` to the current folder.
+
+Put the files in your private registry, or commit them to your own repository, for example in a `vendor` folder. From there, `npm install ./vendor/bridrail-fintech-0.2.1.tgz` installs the file.
+
+## Requirements
+
+| | |
+| --- | --- |
+| Node.js | 20.19 or later |
+| Runtime dependencies | None |
+| Types | Included. No separate `@types` package |
+| Module format | ES modules. Use `import`, in a `.mjs` file or with `"type": "module"` in `package.json` |
+
+The library uses `node:crypto` and `Buffer`. Bun, Deno and Cloudflare Workers with `nodejs_compat` offer both. The tests run on Node.js, so on another runtime run your own first.
+
+Install it on the server only. It needs your provider's secret keys, and a secret key in a browser is no longer a secret.
+
+## Other package managers
+
+```sh
+pnpm add bridrail-fintech
+yarn add bridrail-fintech
+```
+
+## The checkout package
+
+The components for the payment page are separate and optional. They need `bridrail-fintech` next to them, and React 18 or later only if you use the React components.
+
+```sh
+npm install bridrail-fintech bridrail-fintech-checkout
+```
+
+See [checkout components](/docs/checkout).
+
+## Check the installation
+
+```sh
+npx bridrail-fintech --version
+PAYMENT_PROVIDER=mock npx bridrail-fintech doctor
+```
+
+The first prints `0.2.1`. The second prints `ok    mock:` followed by the operations that the offline provider supports. It contacts no provider.
+
+## Run the command by its full name
+
+In a project that has the package, `npx bridrail-fintech` runs the version you installed there. In any other folder, `npx` downloads the newest version from npm and runs that. So run it inside the project, above all where your payment keys are.
+
+The installed command has a shorter name as well, `bridrail`. On npm that name does not belong to this project, so always write `bridrail-fintech` after `npx`. Where another program starts the command, such as an agent or a scheduler, give it the full path of `./node_modules/.bin/bridrail-fintech`. It runs your copy, or stops with an error.
+
+## Import only what you use
+
+Each part loads when you import it, and not before. An application that only takes payments never loads the gateway or the agent engine.
+
+| Import | What it is for |
+| --- | --- |
+| `bridrail-fintech` | `Payments`, `payment`, `isPaid`, the error type, money helpers, metrics |
+| `bridrail-fintech/web` | Webhook routes for web frameworks |
+| `bridrail-fintech/connector` | Helpers for writing your own connector |
+| `bridrail-fintech/testing` | Prepared answers, practice providers and the conformance suite |
+| `bridrail-fintech/gateway` | The HTTP server for other languages |
+| `bridrail-fintech/agent` | Policies, approvals, the audit log and the MCP server |
+| `bridrail-fintech-checkout/server` | The checkout's server route |
+| `bridrail-fintech-checkout/react` | The checkout's React components |
+
+The command `npx bridrail-fintech` comes with the first package. `npx bridrail-fintech help` lists what it can do.
+
+## If something goes wrong
+
+- **`ERR_PACKAGE_PATH_NOT_EXPORTED`**: you imported a path that is not in the table, such as a file under `dist`. Use the paths above.
+- **`npm install` cannot find the file**: this is about installing from a file. The path is relative to the folder with your `package.json`. Keep the leading `./`, or npm looks for a package of that name.
+- **`No payment provider is configured`**: the installation is fine. Set `PAYMENT_PROVIDER=mock` to try it offline, or read [configuration](/docs/configuration).

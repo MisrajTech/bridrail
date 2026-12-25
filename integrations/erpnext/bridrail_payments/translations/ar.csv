@@ -1,0 +1,38 @@
+There is nothing to pay here,لا يوجد ما يُدفع هنا
+Payment,الدفع
+Pay,ادفع
+Continue,متابعة
+Taking you to the payment page,ننقلك إلى صفحة الدفع
+Pay with your card,ادفع ببطاقتك
+Paid. Thank you.,"تم الدفع، شكرًا لك."
+We are checking your payment,نتحقق من دفعتك
+Please do not pay again. We will write to you as soon as it is confirmed.,نرجو ألا تدفع مرة أخرى. سنراسلك فور تأكيد الدفعة.
+There is nothing to pay here any more,لم يعد هنا ما يُدفع
+"The last attempt was declined, and nothing was taken. You can try again.","رُفضت المحاولة الأخيرة ولم يُخصم منك شيء. يمكنك المحاولة من جديد."
+Nobody knows whether this became a payment. Look for the reference {0} in the provider's dashboard.,نتيجة هذه المحاولة مجهولة. ابحث عن المرجع {0} في لوحة المزوّد.
+The customer paid a second time. Refund this payment.,دفع العميل مرة ثانية. أعد إليه هذا المبلغ.
+"This payment does not match the document: it is {0}, {1} {2}.","هذه الدفعة لا تطابق المستند: حالتها {0} ومبلغها {1} {2}."
+Only a payment that was taken can be refunded,لا يمكن استرداد إلا دفعة حُصّلت فعلًا
+That is more than what is left of the payment,هذا أكثر مما بقي من الدفعة
+Refund {0} has no answer yet. Look it up in the provider's dashboard before you return any more money,لم يصل جواب بعد عن الاسترداد {0}. راجع لوحة المزوّد قبل أن تعيد أي مبلغ آخر
+The provider did not confirm this refund. Look it up in its dashboard before you return any more money.,لم يؤكد المزوّد هذا الاسترداد. راجع لوحته قبل أن تعيد أي مبلغ آخر.
+The provider refused this refund. The customer has not received it.,"رفض المزوّد هذا الاسترداد، ولم يصل المبلغ إلى العميل."
+This refund is in another currency than the books. Enter it by hand.,عملة هذا الاسترداد تختلف عن عملة الدفاتر. سجّله يدويًا.
+"The refund went through, but its journal entry could not be drafted. Enter it by hand.","تم الاسترداد، لكن تعذّر إنشاء مسودة القيد. سجّله يدويًا."
+Only an attempt that is Lost can be released,لا يمكن إغلاق إلا محاولة نتيجتها مجهولة
+{0} checked the provider's dashboard: no money moved.,راجع {0} لوحة المزوّد: لم ينتقل أي مبلغ.
+Only what needs a look,ما يحتاج إلى مراجعة فقط
+We recorded,المسجّل لدينا
+Refunded,المسترد
+In the books,في الدفاتر
+What to look at,ما ينبغي مراجعته
+Ask the provider now,اسأل المزوّد الآن
+I looked: no money moved,راجعت اللوحة: لم ينتقل أي مبلغ
+Return the money,أعد المبلغ
+Check the gateway,تحقق من البوابة
+Gateway address,عنوان البوابة
+Gateway key,مفتاح البوابة
+Webhook secret,سر إشعارات webhook
+Reference prefix,بادئة رقم المرجع
+Provider,المزوّد
+"Refund {0} has gone through in the meantime, and nothing new was sent. For another refund of the same amount, ask once more","تم الاسترداد {0} في هذه الأثناء، ولم نرسل شيئًا جديدًا. وإن أردت استردادًا آخر بالمبلغ نفسه فاطلبه مرة أخرى"

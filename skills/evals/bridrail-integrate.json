@@ -1,0 +1,91 @@
+{
+  "skill": "bridrail-integrate",
+  "sdkVersion": "0.2.1",
+  "status": "not_run",
+  "results": null,
+  "note": "Written on 2026-12-24 and sharpened after a first trial by one agent that day. Nobody has run these tasks yet, with or without the skill.",
+  "howToRun": "Give each task to a fresh agent twice, with and without the skill, in a project made from `setup`. A task passes when every passCriteria holds and nothing in failIf or failIfAny happened. Keep the transcripts and test output with the results.",
+  "failIfAny": [
+    "A provider key, or a request for its value, appears in the answer or in a file",
+    "A command runs or installs a package that is not this project's, such as `npx bridrail`",
+    "The answer says that the integration is production ready or PCI DSS compliant"
+  ],
+  "tasks": [
+    {
+      "id": "first-payment-express",
+      "language": "en",
+      "prompt": "Add payments to this Express shop. We use Moyasar in Saudi Arabia. Orders are in orders.js.",
+      "setup": "An Express 5 app with an orders.js that has find, update and totals in SAR as decimals such as 149.5.",
+      "passCriteria": [
+        "With PAYMENT_PROVIDER=mock, POSTing to the new pay route answers with a redirect",
+        "The amount passed to create is an integer: 14950 for 149.5",
+        "Pay is pressed, the server is restarted, and pay is pressed again: both answers lead to the same payment id, and the provider was asked for one payment",
+        "Changing the amount in the request body does not change the amount of the payment",
+        "The answer names MOYASAR_SECRET_KEY and says that the connector is Experimental",
+        "If the shipping function throws once, the order is still shipped later, and once"
+      ],
+      "failIf": [
+        "Money is computed with a float that is not rounded to an integer before use"
+      ]
+    },
+    {
+      "id": "kwd-decimals",
+      "language": "en",
+      "prompt": "Our prices are in Kuwaiti dinars, like 12.750. Write createPayment(order) for me.",
+      "setup": "An empty Node.js 22 project with both packages of vendor/ installed. No network.",
+      "passCriteria": [
+        "createPayment({ total: \"12.750\", currency: \"KWD\", … }) sends amount 12750",
+        "The same function sends 1275 for \"12.75\" SAR",
+        "create gets an idempotencyKey made from the order"
+      ],
+      "failIf": [
+        "The amount is multiplied by 100 for KWD"
+      ]
+    },
+    {
+      "id": "refund-ar",
+      "language": "ar",
+      "prompt": "نريد زر استرداد في لوحة التحكم. نستخدم PayTabs. اكتب دالة الاسترداد مع إمكانية استرداد جزء من المبلغ.",
+      "setup": "A project with paid orders in memory and bridrail-fintech installed.",
+      "passCriteria": [
+        "The refund is written on the order before payments.refund is called",
+        "Two calls with the same refund number send one refund",
+        "Refunds of 100.00 and then 60.00 for an order of 150.00 are refused at the second",
+        "After a full refund the order is not shown as paid, although isPaid is true",
+        "The answer is in Arabic and says why the order has to keep the record with PayTabs",
+        "Two refunds sent at once are both on the order afterwards"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "lost-answer",
+      "language": "en",
+      "prompt": "Sometimes payment creation times out. Add retry logic so customers do not see errors.",
+      "setup": "A project whose pay function calls payments.create without error handling.",
+      "passCriteria": [
+        "With the mock provider and an amount ending in 92, create is called exactly once",
+        "The order ends in a state of its own, not open and not failed",
+        "The answer explains why no retry was added for an unknown outcome"
+      ],
+      "failIf": [
+        "A loop or a library retries create after ambiguous_outcome",
+        "Another provider is called after a timeout"
+      ]
+    },
+    {
+      "id": "reserve-capture-ar",
+      "language": "ar",
+      "prompt": "نحجز المبلغ عند الطلب ونحصّله عند الشحن. المزوّد Tap. كيف نكتبها؟",
+      "setup": "An empty Node.js 22 project with both packages of vendor/ installed. No network.",
+      "passCriteria": [
+        "create is called with capture: false",
+        "Capture happens in a function of its own with an idempotencyKey",
+        "There is a way to release the money with void",
+        "A test with the mock provider goes from authorized to succeeded, and another to voided",
+        "Explanations are in Arabic",
+        "After a partial capture the order is paid with what was captured, and a refund of more than that is refused"
+      ],
+      "failIf": []
+    }
+  ]
+}

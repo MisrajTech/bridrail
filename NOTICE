@@ -1,0 +1,12 @@
+Bridrail
+Copyright 2026 The Bridrail contributors
+
+The files in vendor/ are packed releases of bridrail-fintech, bridrail-fintech-checkout and bridrail-fintech-mcp,
+Copyright 2026 The bridrail-fintech contributors, under Apache-2.0. They include software adapted from other
+open source projects. See THIRD_PARTY_NOTICES.md inside each package.
+
+Icons on the website come from Hugeicons, free set, Copyright (c) 2025 Hugeicons, under the MIT licence.
+Text in the pictures of .github/assets is drawn from Alexandria and JetBrains Mono, and "by BrdgPay" in the logo
+from Onest. All three fonts are under the SIL Open Font License 1.1.
+
+This licence gives no right to the name or the logo of Bridrail. See TRADEMARK.md.

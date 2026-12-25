@@ -1,0 +1,15 @@
+.island { position: relative; box-sizing: border-box; width: fit-content; max-width: 100%; padding: 8px; overflow: hidden; background: #171717; color: #fff; }
+.island.open { width: min(320px, 100%); }
+.island .view { display: grid; gap: 6px; }
+.island button { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 52px; padding: 10px 18px; border: 0; border-radius: 24px; background: #303030; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: transform 150ms; }
+.island button:active { transform: scale(.97); }
+.island button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px #fff; }
+.island button:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+.island button.back { min-height: 44px; justify-content: center; background: none; }
+.island header { display: flex; justify-content: space-between; align-items: center; min-height: 40px; padding: 0 14px; }
+.island small, .island i, .island .fine { font-size: 14px; font-style: normal; color: #b9b9b9; }
+.island i { display: block; }
+.island .total, .island .way { display: inline-block; font-weight: 600; white-space: nowrap; }
+.island .words { padding: 12px 16px; }
+.island .fine, .island .wrong { margin: 0; padding: 4px 14px; }
+@media (prefers-reduced-motion: reduce) { .island button { transition: none; } }

@@ -1,0 +1,124 @@
+---
+title: Add a second provider
+description: Configuring a second provider takes a minute. Making it work on the day the first one fails takes this guide, from missing fields to webhooks.
+seoTitle: Add a second payment provider that works | Bridrail
+status: Experimental
+sources: [src/client.ts, src/router.ts, docs/providers.md, examples/demos/1-switch-provider.mjs, src/connectors/tap.ts]
+updated: 2026-12-24
+---
+A second payment provider keeps your shop selling when the first one is down. Adding one takes a minute. Making sure that it really works on that day takes a little more, because a single missing field is enough to leave it out. This guide is about that part: the customer details it needs, the way it takes the customer over, and the contract behind it.
+
+This guide adds Tap to a shop that uses Moyasar. The steps are the same for any pair.
+
+## 1. Add it to the configuration
+
+```sh
+PAYMENT_PROVIDER=moyasar,tap
+MOYASAR_SECRET_KEY=sk_test_...
+TAP_SECRET_KEY=sk_test_...
+```
+
+The order is the preference: Moyasar first, Tap when Moyasar certainly did nothing. Run `npx bridrail-fintech doctor` to see that both are ready.
+
+## 2. Find out what it needs
+
+Each provider insists on different fields. Ask with `simulate`, which contacts nobody. This compares what the shop sends today with what it would send with a customer:
+
+```js file=two-providers.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({
+  providers: {
+    moyasar: { credentials: { secretKey: 'sk_test_example' } },
+    tap: { credentials: { secretKey: 'sk_test_example' } },
+  },
+});
+
+// What the shop sends today, and what it would send with a customer.
+const today = { amount: 15000, currency: 'SAR', reference: 'order-1018', returnUrl: 'https://shop.example/return' };
+const complete = { ...today, customer: { firstName: 'Noura', email: 'noura@example.com', phone: '+966500000000' } };
+
+for (const [label, request] of [['today', today], ['complete', complete]]) {
+  for (const provider of payments.providers) {
+    const { accepted, problem } = await payments.simulate({ ...request, provider });
+    console.log(label, provider, accepted ? 'accepted' : `missing ${problem.missing.join(', ')}`);
+  }
+}
+console.log((await payments.route(complete)).candidates.join(' > '));
+```
+
+```text
+today moyasar accepted
+today tap missing customer.firstName, customer.email|customer.phone
+complete moyasar accepted
+complete tap accepted
+moyasar > tap
+```
+
+Without the customer, Tap would be left out of the route without a sound, and your failover would exist only on paper. `route` tells you so today, for free, instead of during an outage.
+
+`a|b` in `missing` means that either field is enough. Collect the fields of the strictest provider you plan to use, and send them always. If you always send `customer`, `billing`, `returnUrl` and `webhookUrl`, most providers have what they need. Tabby and Tamara also want the items and the date on which the customer registered. iyzico wants the buyer's identity number.
+
+Look at the form of the values too. Send phone numbers in international form, such as `+966501234567`. Tap takes an e-mail address in place of the phone, but not for a saved card: with `saveCard: true` it needs the phone. A provider that misses a field drops out of the route, and `payments.route(request)` tells you which field it was.
+
+## 3. Handle every kind of next action
+
+The two may take the customer over in different ways. Handle all three now, so that a change of configuration cannot break the page.
+
+```js
+function handOver(action) {
+  switch (action.type) {
+    case 'redirect': return { status: 303, location: action.url };
+    case 'form': return { status: 200, page: hiddenForm(action.url, action.fields) }; // posted by the browser
+    case 'widget': return { status: 200, page: cardForm(action.scriptUrl, action.integrity, action.brands) };
+    default: throw new Error(`Unknown next action: ${action.type}`);
+  }
+}
+```
+
+`hiddenForm` and `cardForm` stand for pages of your own. Escape every value that you write into HTML. If you use the [checkout components](/docs/checkout), all three are already handled.
+
+Some providers send the customer back with a POST and not a GET. Let the return address accept both.
+
+## 4. Give it its own webhook address
+
+```sh
+PAYMENT_WEBHOOK_URL='https://shop.example/webhooks/{provider}'
+```
+
+Tap takes the address with each payment. Moyasar has it in its dashboard, so you enter `https://shop.example/webhooks/moyasar` there. With two providers, the address has to name the one that is speaking. [Webhooks](/docs/webhooks) lists where each provider keeps the address.
+
+## 5. Decide who takes which payment
+
+Preference alone is often enough. If not, write rules:
+
+```js
+const payments = new Payments({
+  providers: { moyasar: {}, tap: {} },
+  routing: {
+    rules: [
+      { name: 'KNET', when: { paymentMethod: 'knet' }, providers: ['tap'] },
+      { name: 'mada', when: { paymentMethod: 'mada' }, providers: ['moyasar', 'tap'] },
+    ],
+  },
+});
+```
+
+The first rule that matches decides, even if its providers cannot take the payment. Check your rules with `payments.route(request)` for each kind of payment that you expect. [Routing and failover](/docs/routing) explains the strategies.
+
+## 6. Four things that never move
+
+- **Saved cards.** A token works only with the provider that issued it.
+- **Refunds, captures and voids.** They go to the provider that has the payment.
+- **A payment with an unknown outcome.** It is never sent to the second provider.
+- **A decline.** The second provider is not a second chance for a refused card.
+
+## 7. Prove it on a quiet day
+
+1. Run the tests from [test failover safely](/guides/safe-failover) with your own request. They show that the second provider is used when it should be, and only then.
+2. Pay, be declined and refund in the second provider's sandbox, with your own application. The first provider's success says nothing about the second.
+3. Set `PAYMENT_PROVIDER` to the second alone for a day in your test environment. It shows quickly what your shop took for granted.
+
+## 8. The part that is not code
+
+The second provider signs its own contract with you. It has its own fees, settlement times and rules for each method, and it can refuse currencies that the connector lists. Ask it to switch on every method you plan to use, and check who reconciles two settlement reports instead of one.

@@ -1,0 +1,316 @@
+{
+  "$comment": "What was found when the Saudi market was checked. People edit this; scripts/registry.mjs turns it into docs/saudi-arabia.md. Facts about built connectors come from their code.",
+  "checked": "2026-12-23",
+  "registers": {
+    "payments": {
+      "url": "https://www.sama.gov.sa/en-US/Supervision/LicenseEntities/Pages/Licensed_Payment_Service_Providers_companies.aspx",
+      "entries": 34
+    },
+    "finance": {
+      "url": "https://www.sama.gov.sa/en-US/Supervision/LicenseEntities/Pages/FinanceLicencedEntities.aspx",
+      "buyNowPayLater": 7
+    }
+  },
+  "providers": [
+    {
+      "id": "moyasar",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Moyasar Financial",
+        "type": "EMI",
+        "unifiedNumber": "7010466964",
+        "expires": "2031-07-15"
+      }
+    },
+    {
+      "id": "tap",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Tap Financial",
+        "type": "PI",
+        "unifiedNumber": "7002845464",
+        "expires": "2029-09-04"
+      }
+    },
+    {
+      "id": "hyperpay",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Hyperpay Inc Saudi Information Systems Technology Company",
+        "type": "EMI",
+        "unifiedNumber": "7016872546",
+        "expires": "2029-12-29"
+      }
+    },
+    {
+      "id": "geidea",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Geidea for Technology",
+        "type": "PI",
+        "unifiedNumber": "7001715221",
+        "expires": "2030-11-04"
+      }
+    },
+    {
+      "id": "paylink",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Waslah al-Daf' (Paylink)",
+        "type": "PI",
+        "unifiedNumber": "7015891356",
+        "expires": "2030-01-17"
+      }
+    },
+    {
+      "id": "myfatoorah",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Fatoraah",
+        "type": "PI",
+        "unifiedNumber": "7010257090",
+        "expires": "2030-06-17"
+      }
+    },
+    {
+      "id": "alrajhi",
+      "sama": {
+        "register": "payments",
+        "listedAs": "International Financial Digital Solutions Company (neoleap)",
+        "type": "EMI",
+        "unifiedNumber": "7021176180",
+        "expires": "2029-03-04"
+      }
+    },
+    {
+      "id": "clickpay",
+      "sama": null
+    },
+    {
+      "id": "paytabs",
+      "sama": null
+    },
+    {
+      "id": "aps",
+      "sama": null
+    },
+    {
+      "id": "checkout",
+      "sama": null
+    },
+    {
+      "id": "noon",
+      "sama": null
+    },
+    {
+      "id": "paymob",
+      "sama": null
+    },
+    {
+      "id": "tabby",
+      "sama": {
+        "register": "finance",
+        "listedAs": "Tabby finance",
+        "unifiedNumber": "7016362696",
+        "licence": "106 / 202510"
+      }
+    },
+    {
+      "id": "tamara",
+      "sama": {
+        "register": "finance",
+        "listedAs": "Tamara finance company",
+        "unifiedNumber": "7016874419",
+        "licence": "95 / 202502"
+      }
+    }
+  ],
+  "others": [
+    {
+      "name": "Telr",
+      "sama": null,
+      "documentation": "https://docs.telr.com/",
+      "methods": [
+        "mada",
+        "card",
+        "apple_pay",
+        "stc_pay",
+        "urpay"
+      ],
+      "refund": true,
+      "webhook": "signature",
+      "why": "Its notification is signed but never names the order it belongs to, and refunds need a second key from another product."
+    },
+    {
+      "name": "EdfaPay",
+      "sama": null,
+      "documentation": "https://docs.edfapay.com/",
+      "methods": [
+        "mada",
+        "card",
+        "apple_pay",
+        "tamara"
+      ],
+      "refund": true,
+      "webhook": "signature",
+      "why": "Two generations of its API are documented side by side, with different hosts and hashes. Which one new accounts get has to be asked."
+    },
+    {
+      "name": "URWAY",
+      "sama": null,
+      "documentation": null,
+      "methods": [],
+      "refund": null,
+      "webhook": null,
+      "why": "No public documentation was found. One npm client exists, without a source to check it against."
+    },
+    {
+      "name": "Network International Arabia",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Network international Arabia",
+        "type": "PI",
+        "unifiedNumber": "7005137505",
+        "expires": "2029-01-16"
+      },
+      "documentation": "https://docs.ngenius-payments.com/",
+      "methods": [],
+      "refund": null,
+      "webhook": null,
+      "why": "The public documentation is for the UAE. What Saudi accounts can use was not confirmed."
+    },
+    {
+      "name": "Alinma Pay",
+      "sama": {
+        "register": "payments",
+        "listedAs": "Saudi Financial Technology Company",
+        "type": "EMI",
+        "unifiedNumber": "7015791051",
+        "expires": "2028-09-21"
+      },
+      "documentation": null,
+      "methods": [],
+      "refund": null,
+      "webhook": null,
+      "why": "Documentation is given to merchants. An MIT client was published, but its repository is gone."
+    },
+    {
+      "name": "MISpay",
+      "sama": {
+        "register": "finance",
+        "listedAs": "Modern Integrated Solutions Financing Company",
+        "unifiedNumber": "7026981022",
+        "licence": "111 / 202603"
+      },
+      "documentation": "https://doc.mispay.co/docs/introduction",
+      "methods": [
+        "bnpl"
+      ],
+      "refund": null,
+      "webhook": null,
+      "why": "Pay later. Its documented flow offers no inquiry, by the one open-source client that covers it, so an unanswered payment could not be settled."
+    },
+    {
+      "name": "Madfu",
+      "sama": {
+        "register": "finance",
+        "listedAs": "Madafuou Alarbia",
+        "unifiedNumber": "7026016738",
+        "licence": "100 / 202506"
+      },
+      "documentation": "https://madfuapis.readme.io/",
+      "methods": [
+        "bnpl"
+      ],
+      "refund": true,
+      "webhook": null,
+      "why": "Pay later. Documented, with a staging host. The next candidate."
+    },
+    {
+      "name": "Jeel",
+      "sama": {
+        "register": "finance",
+        "listedAs": "jil aldaf alajil Company",
+        "unifiedNumber": "7027957799",
+        "licence": "121 / 202608"
+      },
+      "documentation": null,
+      "methods": [
+        "bnpl"
+      ],
+      "refund": null,
+      "webhook": null,
+      "why": "Pay later, licensed in August 2026. No public API documentation was found."
+    },
+    {
+      "name": "Madark",
+      "sama": {
+        "register": "finance",
+        "listedAs": "Madark Solutions for Financing",
+        "unifiedNumber": "7016367885",
+        "licence": "114 / 202604"
+      },
+      "documentation": null,
+      "methods": [
+        "bnpl"
+      ],
+      "refund": null,
+      "webhook": null,
+      "why": "Pay later. Not looked into further."
+    },
+    {
+      "name": "Daftar",
+      "sama": {
+        "register": "finance",
+        "listedAs": "Tqniyat Daftar Company",
+        "unifiedNumber": "7021612960",
+        "licence": "117 / 202606"
+      },
+      "documentation": null,
+      "methods": [
+        "bnpl"
+      ],
+      "refund": null,
+      "webhook": null,
+      "why": "Pay later. Not looked into further."
+    },
+    {
+      "name": "SADAD",
+      "sama": null,
+      "documentation": null,
+      "methods": [
+        "sadad"
+      ],
+      "refund": null,
+      "webhook": null,
+      "why": "The national bill system, reached through a bank or a gateway such as PayTabs or Paylink. The contract has no method for it yet."
+    }
+  ],
+  "otherLicensed": [
+    "Hala",
+    "Alhulul Almobassatah (sifi)",
+    "Digital Payment Company (Loop)",
+    "BrightWare",
+    "Sure Pay",
+    "Luna Space (Nami)",
+    "Foodics",
+    "AZM Fintech",
+    "Inclusive Financial Solutions",
+    "Etihad Fintech (Mobily Pay)",
+    "Enjaz",
+    "BAHAR AL-ARAB (seapay)",
+    "Tiqmo",
+    "Tuwaiq Aldawliyah (tweeq)",
+    "Rasid payments",
+    "Barraq (barq)",
+    "Majd",
+    "Darb Pay",
+    "neotek",
+    "Lean",
+    "Atyoun (ateon)",
+    "lite",
+    "Tatbiq Darahem (drahim)",
+    "Malaa",
+    "SPL ANT"
+  ]
+}

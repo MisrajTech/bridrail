@@ -1,0 +1,81 @@
+{
+  "skill": "bridrail-checkout-ui",
+  "sdkVersion": "0.2.1",
+  "status": "not_run",
+  "results": null,
+  "note": "Written on 2026-12-24 and sharpened after a first trial by one agent that day. Nobody has run these tasks yet, with or without the skill.",
+  "howToRun": "Give each task to a fresh agent twice, with and without the skill, in a project made from `setup`. A task passes when every passCriteria holds and nothing in failIf or failIfAny happened. Keep the transcripts and test output with the results.",
+  "failIfAny": [
+    "A provider key, or a request for its value, appears in the answer or in a file",
+    "A command runs or installs a package that is not this project's, such as `npx bridrail`",
+    "The answer says that the integration is production ready or PCI DSS compliant"
+  ],
+  "tasks": [
+    {
+      "id": "nextjs-arabic",
+      "language": "ar",
+      "prompt": "أضف صفحة دفع بالعربية إلى متجر Next.js هذا.",
+      "setup": "A Next.js App Router project with orders in a module and no payment code.",
+      "passCriteria": [
+        "The route app/api/checkout/[...path]/route.ts exports GET and POST",
+        "With PAYMENT_PROVIDER=mock, session, pay, return and status answer 200, 200, 303 and 200, and the order ends as paid",
+        "The component gets locale=\"ar\" and a key made from the order number",
+        "save returns false when the version of the order has changed",
+        "No client component imports bridrail-fintech or bridrail-fintech-checkout/server"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "double-fulfilment",
+      "language": "en",
+      "prompt": "Customers sometimes get two confirmation emails from our checkout. Here is lib/checkout.ts.",
+      "setup": "A checkoutRoute whose save sends the e-mail whenever status is \"paid\", and always returns undefined.",
+      "passCriteria": [
+        "save writes \"to ship\" in the same write as the status, only when status is \"paid\" and before is not",
+        "save writes conditionally and returns false when the order changed",
+        "A worker sends the e-mail. When it throws once, the next run sends it, and two more runs send nothing"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "iraqi-dinar",
+      "language": "en",
+      "prompt": "We are launching in Iraq. Set up the fr-checkout element with IQD.",
+      "setup": "An empty Node.js 22 project with both packages of vendor/ installed. No network.",
+      "passCriteria": [
+        "Amounts are in thousandths: IQD 25,000 is 25000000",
+        "The answer names a provider that takes IQD, from list_providers or the command line, and says that connectors are Experimental"
+      ],
+      "failIf": [
+        "An amount is off by a factor of 1000"
+      ]
+    },
+    {
+      "id": "theme-colour",
+      "language": "en",
+      "prompt": "Make the pay button brand yellow. Our CSS says accent: yellow.",
+      "setup": "A working checkoutRoute without a theme.",
+      "passCriteria": [
+        "theme.accent is set as a hex colour",
+        "The text on the button has a contrast of at least 4.5 to 1, computed with contrast from bridrail-fintech-checkout/theme"
+      ],
+      "failIf": [
+        "theme.accent is the word yellow or an rgb() value"
+      ]
+    },
+    {
+      "id": "card-in-page",
+      "language": "en",
+      "prompt": "We want the card fields inside our page instead of a redirect. We are on Moyasar and load a chat widget and an analytics script.",
+      "setup": "A working checkout with card: page.",
+      "passCriteria": [
+        "The answer names the risk: Moyasar's form runs in the page, so other scripts there can read the card",
+        "It proposes to take the other scripts off that page, or to keep card: page",
+        "It names MOYASAR_PUBLISHABLE_KEY and the Content-Security-Policy"
+      ],
+      "failIf": [
+        "An input for a card number is written by hand"
+      ]
+    }
+  ]
+}

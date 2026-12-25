@@ -1,0 +1,120 @@
+---
+title: Build an Arabic checkout
+description: Set one attribute and the checkout speaks Arabic, right to left. This guide covers what surrounds it, from digits and phones to the provider's page.
+seoTitle: Build an Arabic RTL checkout page | Bridrail
+status: Experimental
+sources: [packages/checkout/src/messages.ts, packages/checkout/src/currency.ts, packages/checkout/README.md, src/connectors/moyasar.ts, src/types.ts]
+updated: 2026-12-24
+---
+Write `locale="ar"`, and the checkout turns around: the text, the direction, the names of the ways to pay. Arabic was there from the first version of these components, so there is no translation file for you to maintain. What is left for you is the ground around them: your own page, the numbers inside Arabic sentences, and the provider's page, which this library does not draw.
+
+This guide starts from a working checkout, such as the one in [a Next.js checkout](/guides/nextjs-checkout).
+
+## 1. Turn on Arabic
+
+```tsx
+import { Checkout } from 'bridrail-fintech-checkout/react';
+
+export default function PayPage({ order }: { order: string }) {
+  return (
+    <main lang="ar" dir="rtl">
+      <h1>إتمام الدفع</h1>
+      <Checkout order={order} locale="ar" />
+    </main>
+  );
+}
+```
+
+The component sets its own direction from its language. If you leave `locale` out, it takes the `lang` of the nearest element around it. Set `lang` and `dir` on your `<html>` element in any case, because screen readers and the browser need them.
+
+In your own CSS, use logical properties such as `margin-inline-start` instead of `margin-left`. The page then works in both directions without a second style sheet. Do not add letter spacing to Arabic text, because it tears the joined letters apart.
+
+## 2. See the words before you use them
+
+You can read every sentence without a browser:
+
+```js file=arabic-words.mjs run
+import { speak, splitAmount } from 'bridrail-fintech-checkout/headless';
+
+const { dir, say, name, spoken, number, parts } = speak('ar');
+console.log(dir);
+console.log(say('how'));
+console.log(name('mada'), name('stc_pay'));
+
+// Minor units in, Western digits out.
+console.log(number(24900, 'SAR'), number(24900, 'KWD'));
+console.log(spoken(24900, 'SAR'));
+
+// Four payments whose sum is the amount.
+console.log(parts(4, 'tabby'), splitAmount(24901, 4).join(' '));
+
+// Any sentence can be replaced.
+console.log(speak('ar', { paid: 'وصلنا المبلغ. شكرًا لك.' }).say('paid'));
+```
+
+```text
+rtl
+كيف تود الدفع؟
+مدى STC Pay
+249.00 24.900
+249.00 ريال سعودي
+4 دفعات مع تابي 6226 6225 6225 6225
+وصلنا المبلغ. شكرًا لك.
+```
+
+Digits are the ones that Saudi shops use for prices, `249.00`, and dates are Gregorian. The amounts are the same minor units as everywhere: 24900 is 249.00 riyals and 24.900 dinars.
+
+To change a sentence, pass it in `messages`. The rest stays as it is:
+
+```tsx
+<Checkout order={order} locale="ar" messages={{ paid: 'وصلنا المبلغ. شكرًا لك.' }} />
+```
+
+Replace words, not meaning. When an outcome is unknown, the component says that nobody knows yet and asks the customer not to pay again. If you soften that into "the payment failed", customers will pay twice.
+
+## 3. Show prices in the same way
+
+The Saudi riyal has a sign of its own, and many devices have no font that contains it. The component `Price` draws it, so prices on your other pages look like the ones in the checkout:
+
+```tsx
+import { Price } from 'bridrail-fintech-checkout/react';
+
+<Price amount={24900} currency="SAR" locale="ar" />
+```
+
+It places the sign to the left of the number, in Arabic too, and a screen reader hears the amount in words. For letters instead of the sign, pass `sign={false}`. In the checkout, set `theme: { currency: 'code' }`.
+
+Where you write a number or a Latin name into an Arabic sentence yourself, wrap it in `<bdi>`. Without that, an order number such as `W-1024` can change places with the words next to it.
+
+Iraqi dinars are shown with three decimals, as in 3,000.000, and nobody pays with fils. Keep the last three digits at zero.
+
+## 4. Ask for the provider's page in Arabic
+
+The customer leaves your page for the provider's, unless the card is typed in yours. The checkout sends the language with the payment. If you call the library directly, set it yourself:
+
+```js
+await payments.create({ ...request, locale: 'ar' });
+```
+
+What the provider does with it is up to the provider. Some connectors pass the language on, and others have no field for it. The connector for Moyasar's hosted page is one of those that send no language. Open the page of each provider that you use and look at it. If it appears in English, look for a setting in the provider's dashboard.
+
+## 5. Names, phones and addresses
+
+- **Names in Arabic script** are sent as they are. Whether a provider accepts them is for its sandbox to show. Try a real Arabic name before you go live.
+- **Phone numbers** go in the international form, `+966501234567`. Customers type `0501234567`, and often with Arabic-Indic digits. Convert both before you create the payment.
+- **Fields with Latin content**, such as e-mail and phone, need `dir="ltr"`. Otherwise the plus sign jumps to the wrong end.
+
+```js
+const toLatinDigits = (text) => text.replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660));
+```
+
+## 6. Offer the ways to pay that people expect
+
+In Saudi Arabia, people look for mada first. The components put it at the front of the card networks. Use `methods` in the route's settings to bring another way forward, and `hide` to leave one out. What appears at all depends on your provider and your contract.
+
+## 7. Check it with people
+
+1. Open every state in Arabic: choosing, waiting, paid, declined, unknown. The amounts ending in `01`, `02` and `92` of the [mock provider](/docs/testing) help.
+2. Look at 390 pixels of width. Arabic words are often shorter than English ones, and lines break in other places.
+3. Go through it with the keyboard, and listen to it with a screen reader in Arabic. Nothing else tells you how a price sounds.
+4. Let two people read it who did not build it, one of them from the country where you sell.

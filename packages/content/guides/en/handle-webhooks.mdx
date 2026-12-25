@@ -1,0 +1,141 @@
+---
+title: Handle webhooks
+description: Build a webhook route that tells a genuine event from a repeat and a forgery, and answers so that the provider delivers again when your code failed.
+seoTitle: Build a payment webhook handler in Node.js | Bridrail
+status: Available
+sources: [src/web.ts, src/client.ts, examples/express.mjs, examples/fastify.mjs, docs/frameworks.md, docs/webhooks.md]
+updated: 2026-12-24
+---
+Four deliveries arrive at your server: a genuine one, the same one again, a new event about the same payment, and a forgery. In this guide you build the route that treats each of them correctly, watch it do so on your own computer, and then connect a real provider to it. This route is what marks an order as paid when the customer pays and closes the browser.
+
+## 1. Write the route and test it
+
+Save this as `webhook-server.mjs`. The last block plays the provider: it signs a webhook the way the mock provider does and sends four deliveries.
+
+```js file=webhook-server.mjs run
+import { createServer } from 'node:http';
+import { Payments, isPaid } from 'bridrail-fintech';
+import { signMockWebhook } from 'bridrail-fintech/testing';
+import { webhookHandler } from 'bridrail-fintech/web';
+
+const payments = new Payments({ provider: 'mock' });
+const orders = new Map([['1002', { amount: 15000, currency: 'SAR', paid: false }]]); // your database
+
+/** The return page calls this too. */
+async function settleOrder(payment) {
+  const order = orders.get(payment.reference);
+  if (!order) throw new Error(`No order ${payment.reference}`); // the provider delivers again
+  if (order.paid) return; // another event, or the return page, was first
+  if (!isPaid(payment, order)) { // money came, but not this amount: nobody may pay again until a person has looked
+    order.unresolved = true;
+    return console.error('Tell a person:', payment.id);
+  }
+  order.paid = order.toShip = true; // one write. A worker ships, and clears toShip when it is done
+}
+
+const receive = webhookHandler(payments, async (event) => {
+  if (event.type !== 'payment.succeeded') return; // answered with 200: nothing to do
+  await settleOrder(event.payment);
+});
+
+const server = createServer((request, response) => {
+  if (request.method === 'POST' && request.url.startsWith('/webhooks/')) return receive(request, response);
+  return response.writeHead(404).end();
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const address = `http://127.0.0.1:${server.address().port}/webhooks/mock`;
+
+// The provider, for this example: a genuine delivery, the same one again, another event for the same payment, and a forged one.
+const { id: paymentId } = await payments.create({ amount: 15000, currency: 'SAR', reference: '1002', idempotencyKey: '1002/try-1' });
+const [first, another] = ['evt_1', 'evt_2'].map((id) => JSON.stringify({ id, paymentId }));
+for (const [body, headers] of [[first, signMockWebhook(first)], [first, signMockWebhook(first)], [another, signMockWebhook(another)], [first, { 'x-mock-signature': 'forged' }]]) {
+  const answer = await fetch(address, { method: 'POST', body, headers });
+  console.log(answer.status, JSON.stringify(await answer.json()));
+}
+console.log('paid:', orders.get('1002').paid, 'to ship:', orders.get('1002').toShip);
+server.closeAllConnections();
+server.close();
+```
+
+Run `node webhook-server.mjs`:
+
+```text
+200 {"received":true,"duplicate":false}
+200 {"received":true,"duplicate":true}
+200 {"received":true,"duplicate":false}
+401 {"error":"invalid_webhook"}
+paid: true to ship: true
+```
+
+The first delivery was handled. The second was recognised as the same event, so your function did not run. The third was a new event about the same payment. Your function did run again, and the check on `order.paid` stopped a second shipment. Providers do send several events for one payment, so that check is not optional. The fourth had a false signature and was refused.
+
+## 2. Know what each answer tells the provider
+
+Each way out of your function has a consequence, because the helper turns it into an answer.
+
+| Your function | Answer | What the provider does |
+| --- | --- | --- |
+| Returns | 200 | Stops |
+| Throws | 500 | Delivers again later |
+
+- **Another type of event**: return. There is nothing to do.
+- **No order with this reference**: throw. The webhook may have been faster than your own database write, and the next delivery will find the order. If it goes on, somebody has to look at it, because a customer has paid for something you do not know.
+- **Paid, but not this amount**: mark the order as unresolved, so that the customer cannot pay again, tell a person, and return. Delivering it again changes nothing.
+- **Paid**: save, then return. Do not ship here. If shipping failed after the order was marked as paid, the next delivery would find a paid order and do nothing, and the goods would never leave. So write "paid" and "to ship" together, and let a worker ship and send e-mails from that list.
+
+## 3. Put it into your framework
+
+**Next.js, Hono, SvelteKit, Remix and Astro** use `webhookRoute`:
+
+```ts
+// app/api/webhooks/[provider]/route.ts
+import { webhookRoute } from 'bridrail-fintech/web';
+import { payments, settleOrder } from '@/lib/payments';
+
+export const POST = webhookRoute(payments, async (event) => {
+  if (event.type === 'payment.succeeded' && event.payment) await settleOrder(event.payment);
+});
+```
+
+`settleOrder` is your function from step 1. Call it from the return page as well, so that an order is marked in one place, whoever comes first.
+
+**Express**: mount the route before any body parser.
+
+```js
+app.post('/webhooks/:provider', webhookHandler(payments, onEvent)); // first
+app.use(express.json()); // then
+```
+
+**NestJS**: create the application with `NestFactory.create(AppModule, { rawBody: true })`, and pass the request and the response to the handler.
+
+**Fastify**: remove the content parsers in a scope of its own, then hand over `request.raw` and `reply.raw` after `reply.hijack()`.
+
+If a parser runs first, the handler cannot check the signature. It answers 500 with `body_already_parsed` and writes the reason to your log.
+
+## 4. Let two servers share one memory
+
+The client remembers handled events in its `store`, which is the memory of one process by default. With two processes, two copies of the same event could both be handled. Pass a shared store, as [idempotency](/docs/idempotency) shows, and make the write itself safe as well:
+
+```sql
+UPDATE orders SET paid_at = now(), to_ship = true WHERE reference = $1 AND paid_at IS NULL;
+```
+
+The worker takes the orders with `to_ship` and clears it when the goods are on their way. Then neither a second event for the same payment nor a delivery after some days does harm. That is not a rare case to plan for: the client forgets an event after 24 hours, and a repeated webhook then runs your function again.
+
+## 5. Connect a real provider
+
+1. Set the webhook secret, such as `MOYASAR_WEBHOOK_SECRET`. `npx bridrail-fintech providers <id>` names the variable, if there is one.
+2. Tell the provider the address. Some take it with each payment, others want it in their dashboard. The table in [webhooks](/docs/webhooks) says which.
+3. During development, use a tunnel, because a provider cannot reach `localhost`.
+4. Make a sandbox payment, close the browser on the payment page after paying, and watch the order turn paid.
+
+<Note>
+If the first genuine webhook is refused with `invalid_webhook`, compare the secret first. Then check that nothing changes the body on its way to your application, such as a JSON parser or a proxy that rewrites it.
+</Note>
+
+## 6. Practise the failures
+
+- **Your database is down.** Your function throws, the answer is 500, and the event comes again. Check that it does.
+- **The event arrives before the customer returns, or after.** Both must end in one paid order.
+- **An old event arrives late.** A `payment.pending` after `payment.succeeded` must not reopen the order.
+- **The webhook never arrives.** This happens too. [Reconcile payments](/guides/reconcile) has the job that finds those orders.

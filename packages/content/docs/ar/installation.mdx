@@ -1,0 +1,98 @@
+---
+title: التثبيت
+description: ثبّت الحزمة من npm على Node.js 20.19 أو أحدث. دون اعتماديات تشغيل، وأنواع TypeScript مرفقة، ومعها سطر الأوامر.
+seoTitle: تثبيت حزمة المدفوعات Bridrail على Node.js
+status: Available
+sources: [package.json, packages/checkout/package.json, docs/frameworks.md, README.md]
+updated: 2026-12-25
+---
+ثبّت <bdi>Bridrail</bdi> ولن يزيد مجلد `node_modules` عندك إلا مجلدًا واحدًا. ليس لأي من الحزمتين اعتمادية عند التشغيل، فالكود الذي يجاور مفاتيح الدفع هو الكود الذي اخترته أنت، ولا أحد معه. والحزمتان متاحتان على <bdi>npm</bdi> بالإصدار 0.2.1:
+
+```sh
+npm install bridrail-fintech
+```
+
+وننصح في كود الدفع بتثبيت رقم الإصدار بالضبط: أضف الخيار `--save-exact`. وللغة <bdi>Python</bdi> نفّذ `pip install bridrail-fintech`، وهي مكتبة تتصل [بالبوابة](/docs/gateway). أما مكتبات <bdi>Go</bdi> و<bdi>Rust</bdi> و<bdi>PHP</bdi> و<bdi>Java</bdi> و<bdi>Ruby</bdi> فتأتي كودًا مصدريًا من المستودع.
+
+## التثبيت من ملف، دون الاتصال بـ<bdi>npm</bdi>
+
+إذا كانت بيئة البناء عندك معزولة عن <bdi>npm</bdi>، فثبّت الحزمتين من ملفين. تجدهما في [المجلد `vendor`](https://github.com/MisrajTech/bridrail/tree/main/vendor) داخل مستودع المصدر، وهما مطابقان بايتًا ببايت للإصدار 0.2.1 على <bdi>npm</bdi>. وتستطيع أن تبني الحزمتين بنفسك من المجلد `sdk` فيه:
+
+```sh
+npm ci
+npm run checkout
+npm pack
+npm pack ./packages/checkout
+```
+
+يبني `npm run checkout` الحزمتين ويشغّل اختبارات حزمة صفحة الدفع. ثم يكتب أمرا `npm pack` الملفين `bridrail-fintech-0.2.1.tgz` و`bridrail-fintech-checkout-0.2.1.tgz` في المجلد الحالي.
+
+ضع الملفين في مستودع الحزم الخاص بشركتك، أو أضفهما إلى مستودع مشروعك في مجلد مثل `vendor`. ومن هناك يثبّت الأمر `npm install ./vendor/bridrail-fintech-0.2.1.tgz` الملف.
+
+## المتطلبات
+
+| | |
+| --- | --- |
+| <bdi>Node.js</bdi> | 20.19 أو أحدث |
+| اعتماديات التشغيل | لا توجد |
+| أنواع <bdi>TypeScript</bdi> | مرفقة، ولا تحتاج إلى حزمة `@types` |
+| صيغة الوحدات | <bdi>ES modules</bdi>. استخدم `import` في ملف `.mjs`، أو مع `"type": "module"` في `package.json` |
+
+تستخدم الحزمة `node:crypto` و`Buffer`، ويوفرهما <bdi>Bun</bdi> و<bdi>Deno</bdi> و<bdi>Cloudflare Workers</bdi> مع `nodejs_compat`. تجري اختباراتنا على <bdi>Node.js</bdi>، فإن اخترت بيئة تشغيل أخرى فابدأ باختباراتك أنت.
+
+ثبّتها على الخادم فقط. هي تحتاج إلى المفاتيح السرية للمزوّد، والمفتاح السري الذي يصل إلى المتصفح لم يعد سريًا.
+
+## مديرو الحزم الآخرون
+
+```sh
+pnpm add bridrail-fintech
+yarn add bridrail-fintech
+```
+
+## حزمة صفحة الدفع
+
+مكوّنات صفحة الدفع في حزمة منفصلة واختيارية. تحتاج إلى `bridrail-fintech` بجانبها، ولا تحتاج إلى <bdi>React 18</bdi> أو أحدث إلا إذا استخدمت مكوّنات <bdi>React</bdi>.
+
+```sh
+npm install bridrail-fintech bridrail-fintech-checkout
+```
+
+التفاصيل في [مكوّنات صفحة الدفع](/docs/checkout).
+
+## تأكد من التثبيت
+
+```sh
+npx bridrail-fintech --version
+PAYMENT_PROVIDER=mock npx bridrail-fintech doctor
+```
+
+يطبع الأمر الأول `0.2.1`. ويطبع الثاني `ok    mock:` ثم العمليات التي يدعمها المزوّد التجريبي، دون أن يتصل بأي مزوّد.
+
+## شغّل الأمر باسمه الكامل
+
+داخل مشروع ثُبّتت فيه الحزمة، يشغّل `npx bridrail-fintech` الإصدار الذي ثبّتّه أنت. وفي أي مجلد آخر ينزّل `npx` أحدث إصدار من <bdi>npm</bdi> ويشغّله. لذلك نفّذ الأمر داخل المشروع، وخصوصًا حيث توجد مفاتيح الدفع.
+
+وللأمر بعد التثبيت اسم أقصر هو `bridrail`. هذا الاسم على <bdi>npm</bdi> خارج مشروعنا، فاكتب بعد `npx` دائمًا الاسم الكامل `bridrail-fintech`. وإذا كان برنامج آخر هو الذي يشغّل الأمر، مثل وكيل أو مجدول مهام، فأعطه المسار الكامل إلى `./node_modules/.bin/bridrail-fintech`، فيشغّل نسختك أنت، أو يتوقف بخطأ إذا غابت.
+
+## استورد ما تستخدمه فقط
+
+لا يُحمَّل أي جزء إلا عندما تستورده. التطبيق الذي يستقبل المدفوعات فقط لا يحمّل البوابة ولا محرك الوكلاء.
+
+| الاستيراد | الغرض |
+| --- | --- |
+| `bridrail-fintech` | `Payments` و`payment` و`isPaid` ونوع الخطأ ودوال المبالغ والمقاييس |
+| `bridrail-fintech/web` | مسارات <bdi>webhook</bdi> لأطر الويب |
+| `bridrail-fintech/connector` | أدوات لكتابة وصلة خاصة بك |
+| `bridrail-fintech/testing` | أجوبة معدّة، ومزوّدون للتدريب، واختبارات التوافق |
+| `bridrail-fintech/gateway` | خادم <bdi>HTTP</bdi> للغات الأخرى |
+| `bridrail-fintech/agent` | السياسات والموافقات وسجلّ التدقيق وخادم <bdi>MCP</bdi> |
+| `bridrail-fintech-checkout/server` | مسار الخادم لصفحة الدفع |
+| `bridrail-fintech-checkout/react` | مكوّنات <bdi>React</bdi> لصفحة الدفع |
+
+يأتي الأمر `npx bridrail-fintech` مع الحزمة الأولى، ويعرض `npx bridrail-fintech help` كل ما يستطيعه.
+
+## إذا واجهتك مشكلة
+
+- **`ERR_PACKAGE_PATH_NOT_EXPORTED`**: استوردت مسارًا ليس في الجدول، مثل ملف داخل `dist`. استخدم المسارات المذكورة أعلاه.
+- **`npm install` لا يجد الملف**: يخص هذا التثبيت من ملف. المسار يُحسب من المجلد الذي فيه `package.json`. أبقِ `./` في أوله، وإلا بحث <bdi>npm</bdi> عن حزمة بهذا الاسم.
+- **`No payment provider is configured`**: التثبيت سليم. اضبط `PAYMENT_PROVIDER=mock` لتجرّب دون شبكة، أو اقرأ [الإعدادات](/docs/configuration).

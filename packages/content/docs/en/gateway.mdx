@@ -1,0 +1,150 @@
+---
+title: Gateway and other languages
+description: Run the library as a small server of your own and reach it over REST or MCP from Python, Go, PHP, Java, Ruby or Rust. The provider keys stay inside.
+seoTitle: Payment API for Python, PHP, Go, Java, Ruby | Bridrail
+status: Available
+sources: [docs/gateway.md, src/gateway/server.ts, src/contract.ts, src/engine.ts, clients/README.md, clients/python/src/bridrail/_client.py, docs/frameworks.md]
+updated: 2026-12-25
+---
+If your application is written in PHP, Python, Go, Java, Ruby or Rust, you use Bridrail through the gateway. It is a small HTTP server that you run yourself. Your app sends it a request, and it talks to the payment provider. The provider keys stay in the gateway, so no app ever sees them. Use it also when several apps should share the same payment rules, or when an [AI assistant](/docs/agents) should pay. A JavaScript application calls the library directly.
+
+## Start it
+
+```sh
+export PAYMENT_PROVIDER=mock
+export GATEWAY_API_KEY=$(openssl rand -hex 24)
+npx bridrail-fintech serve --port 8080
+```
+
+It listens on `127.0.0.1` until you pass `--host`. The key must have at least 16 characters.
+
+```sh
+curl http://127.0.0.1:8080/v1/payments \
+  -H "Authorization: Bearer $GATEWAY_API_KEY" \
+  -d '{"amount": 15000, "currency": "SAR", "reference": "order-1012"}'
+```
+
+You can also start it from code. This file starts a gateway, uses it as any client would, and stops it:
+
+```js file=gateway.mjs run
+import { Payments } from 'bridrail-fintech';
+import { createGateway } from 'bridrail-fintech/gateway';
+
+const apiKey = 'a-long-random-key-of-your-own'; // from your secret manager
+const gateway = createGateway({ payments: new Payments({ provider: 'mock' }), apiKey });
+await new Promise((done) => gateway.listen(0, '127.0.0.1', done));
+const url = `http://127.0.0.1:${gateway.address().port}`;
+
+// Any language can send this.
+const create = () => fetch(`${url}/v1/payments`, {
+  method: 'POST',
+  headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+  body: JSON.stringify({ amount: 15000, currency: 'SAR', reference: 'order-1012' }),
+});
+
+const first = await create();
+const payment = await first.json();
+console.log(first.status, payment.status);
+
+const repeat = await (await create()).json();
+console.log('replayed:', repeat.replayed, 'same payment:', repeat.id === payment.id);
+
+const current = await fetch(`${url}/v1/payments/${encodeURIComponent(payment.id)}`, { headers: { authorization: `Bearer ${apiKey}` } });
+console.log((await current.json()).status);
+
+gateway.closeAllConnections();
+gateway.close();
+```
+
+```text
+201 requires_action
+replayed: true same payment: true
+succeeded
+```
+
+## The routes
+
+| Route | What it does |
+| --- | --- |
+| `POST /v1/simulations` | Shows what a payment would do. Contacts nobody |
+| `POST /v1/payments` | Creates a payment |
+| `GET /v1/payments/{paymentId}` | Reads a payment from the provider |
+| `GET /v1/payments?provider=…&reference=…` | Looks for a payment by your reference |
+| `POST /v1/payments/{paymentId}/capture` | Takes reserved money |
+| `POST /v1/payments/{paymentId}/void` | Releases reserved money |
+| `POST /v1/payments/{paymentId}/refunds` | Returns money |
+| `POST /v1/saved-card-charges` | Charges a saved card |
+| `POST /v1/reconciliations` | Compares up to 50 payments with the providers |
+| `GET /v1/providers`, `GET /v1/configuration` | What exists and what is set up |
+
+The package contains the full OpenAPI document at `bridrail-fintech/openapi.json`. Outside `/v1` there are `/health`, `/metrics` and `/mcp`.
+
+## The same request twice
+
+The `reference` is the key of a payment. The same reference with the same details within 24 hours returns the first payment, with `"replayed": true`. The same reference with other details is refused with `idempotency_conflict`. After 24 hours the gateway has forgotten the reference, and the same request creates a second payment. For a real second attempt, send a new `Idempotency-Key` header. Requests that change nothing ignore it.
+
+A capture, void or refund without a key is recognised by its content. Two equal partial refunds of one payment are therefore one refund, unless the second has a key of its own.
+
+## Errors
+
+Every failure has the same body, `{ "error": { "code", "message", "outcome", "retryable", "nextStep" } }`, with a matching HTTP status. [Errors](/docs/errors) lists both. When `outcome` is `unknown`, look before you pay again.
+
+If your own connection to the gateway breaks, send the same request again with the same reference, within 24 hours. The gateway returns the first result if there was one.
+
+## Clients
+
+The clients are thin on purpose. They hold no payment rules and retry nothing, so there is one place where a retry can be wrong, and it is tested. Each reads `BRIDRAIL_URL` and `BRIDRAIL_KEY`.
+
+| Language | Status | Needs |
+| --- | --- | --- |
+| Python | Available, `pip install bridrail-fintech` | 3.11 |
+| Go | Available as source | 1.23 |
+| Rust | Available as source | 1.82 |
+| PHP | Available as source | 8.2 |
+| Java | Available as source | 17 |
+| Ruby | Available as source | 3.2 |
+| .NET | Planned | |
+
+The Python client is on PyPI as `bridrail-fintech`, and you import it as `bridrail`. The others are source code, in [`sdk/clients`](https://github.com/MisrajTech/bridrail/tree/main/sdk/clients) of the source repository, and not in a package index. Without a client, call the REST routes, or generate a client from the OpenAPI document inside the package.
+
+```python
+from bridrail import Client, PaymentError
+
+payments = Client()  # BRIDRAIL_URL and BRIDRAIL_KEY
+
+try:
+    payment = payments.create_payment(amount=15000, currency="SAR", reference="order-1012", return_url="https://shop.example/return")
+    print(payment["next_action"]["url"])  # send the customer there
+except PaymentError as error:
+    if error.outcome == "unknown":
+        print("Look before you pay again:", error.next_step)
+    else:
+        raise
+```
+
+## One webhook signature for every provider
+
+Point each provider at `https://your-gateway/v1/webhooks/<provider>`. The gateway verifies the webhook and sends it on to your application in the shared form:
+
+```sh
+export WEBHOOK_FORWARD_URL=https://app.example/payments
+export WEBHOOK_FORWARD_SECRET=$(openssl rand -hex 24)
+```
+
+Your application checks one header, whatever the provider was: `x-bridrail-signature: t=<seconds>,v1=<hex>`.
+
+1. Compute HMAC-SHA256 of `<t>.<raw body>` with the forwarding secret, as lower-case hex.
+2. Compare it with `v1` in constant time.
+3. Refuse it if `t` is more than five minutes old.
+4. Handle each event `id` once, and answer 2xx when your work is saved.
+
+If your application does not answer 2xx, the provider is told to deliver again. The clients contain this check.
+
+## Before you expose it
+
+- `GATEWAY_API_KEY` may do everything, including refunds. Give it to your own backend only. Every other caller gets a key with limits of its own, as [payments by an AI assistant](/docs/agents) describes.
+- Put TLS in front of it, and keep it on a private network. Only `/v1/webhooks/` has to be reachable from outside.
+- `--state`, by default `~/.bridrail`, holds idempotency records, spending counters and the audit log. The records include payments and saved-card tokens. Keep the folder on a local disk and out of backups that many people can read.
+- Several processes on one machine may share the folder. Several machines may not. For that, start the gateway from code with a `state` and an `audit` built on your database.
+- Do not call it from a page that customers open. A key in a page can be read by everybody who opens it. The `allowedOrigins` option is for an internal page with a limited key of its own, and never for `GATEWAY_API_KEY`.
+- A caller under a policy may send 600 requests a minute, and an address without a valid key 60. After that the answer is 429. Your own key is not counted.

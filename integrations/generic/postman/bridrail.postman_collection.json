@@ -1,0 +1,597 @@
+{
+  "info": {
+    "name": "Bridrail gateway",
+    "description": "Made from openapi.json 0.2.1. Set \"url\" and \"key\" in the variables. With PAYMENT_PROVIDER=mock no money moves.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "url",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "key",
+      "value": ""
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Gateway",
+      "item": [
+        {
+          "name": "Whether the gateway is running",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/health",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "health"
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Look around",
+      "item": [
+        {
+          "name": "List payment providers",
+          "request": {
+            "method": "GET",
+            "description": "Find providers by country, currency, payment method or ability. Start here. Contacts nobody.",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/v1/providers",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "providers"
+              ],
+              "query": [
+                {
+                  "key": "country",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currency",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "paymentMethod",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "operation",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "configured",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Describe one provider",
+          "request": {
+            "method": "GET",
+            "description": "Everything about one provider: credentials it needs (names, never values), required fields, checkout type, limits and known gaps. Replaces reading its documentation. Contacts nobody.",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/v1/providers/:provider",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "providers",
+                ":provider"
+              ],
+              "variable": [
+                {
+                  "key": "provider",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check configuration and permissions",
+          "request": {
+            "method": "GET",
+            "description": "Which providers are ready, which credentials are missing, whether this is sandbox or production, and what you are allowed to do. Checks presence and shape only; contacts nobody and never shows a value.",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/v1/configuration",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "configuration"
+              ],
+              "query": [
+                {
+                  "key": "provider",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Simulate",
+      "item": [
+        {
+          "name": "Simulate a payment",
+          "request": {
+            "method": "POST",
+            "description": "What create_payment would do with the same input: validation, provider choice with a reason for each one ruled out, fees from configured rates, your permission, and the request that would be sent. Contacts nobody. Always run this first.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/simulations",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "simulations"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 15000,\n  \"currency\": \"SAR\",\n  \"reference\": \"order_123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ask",
+      "item": [
+        {
+          "name": "Simulate a capture, void or refund",
+          "request": {
+            "method": "POST",
+            "description": "Whether capture_payment, void_payment or refund_payment would be accepted, for how much, and whether you may. Reads the payment from the provider; changes nothing.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/payments/:paymentId/simulations",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":paymentId",
+                "simulations"
+              ],
+              "variable": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"change\": \"capture\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Find a payment by reference",
+          "request": {
+            "method": "GET",
+            "description": "Settles an ambiguous create: asks the provider whether a payment with this reference exists. \"found: false\" means the provider knows of none.",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/v1/payments",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "provider",
+                  "value": "",
+                  "disabled": false
+                },
+                {
+                  "key": "reference",
+                  "value": "",
+                  "disabled": false
+                }
+              ],
+              "variable": []
+            }
+          }
+        },
+        {
+          "name": "Get a payment",
+          "request": {
+            "method": "GET",
+            "description": "The provider's current answer about a payment. The only proof that it was paid.",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/v1/payments/:paymentId",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":paymentId"
+              ],
+              "variable": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get a refund",
+          "request": {
+            "method": "GET",
+            "description": "The provider's current answer about a refund of this payment.",
+            "header": [],
+            "url": {
+              "raw": "{{url}}/v1/payments/:paymentId/refunds/:refundId",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":paymentId",
+                "refunds",
+                ":refundId"
+              ],
+              "variable": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                },
+                {
+                  "key": "refundId",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reconcile payments",
+          "request": {
+            "method": "POST",
+            "description": "Compares what you recorded with what the providers say now, for up to 50 payments. Changes nothing.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/reconciliations",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "reconciliations"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payments\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Move money",
+      "item": [
+        {
+          "name": "Create a payment",
+          "request": {
+            "method": "POST",
+            "description": "Creates a payment with the provider. The customer then finishes it through nextAction; card data never passes through here. Simulate first. After ambiguous_outcome never repeat: use find_payment.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/payments",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 15000,\n  \"currency\": \"SAR\",\n  \"reference\": \"order_123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('paymentId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Capture reserved money",
+          "request": {
+            "method": "POST",
+            "description": "Takes money reserved with capture: false.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/payments/:paymentId/capture",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":paymentId",
+                "capture"
+              ],
+              "variable": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Release reserved money",
+          "request": {
+            "method": "POST",
+            "description": "Releases reserved money, or cancels a payment the provider has not settled yet.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/payments/:paymentId/void",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":paymentId",
+                "void"
+              ],
+              "variable": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Refund a payment",
+          "request": {
+            "method": "POST",
+            "description": "Returns money to the customer. An identical request within 24 hours returns the first refund; for a second equal refund pass a new idempotencyKey. All refunds of a payment together never return more than was paid. After ambiguous_outcome the refund counts as made until a person has settled it.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/payments/:paymentId/refunds",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":paymentId",
+                "refunds"
+              ],
+              "variable": [
+                {
+                  "key": "paymentId",
+                  "value": "{{paymentId}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Charge a saved card",
+          "request": {
+            "method": "POST",
+            "description": "Charges a card the customer agreed to keep, without the customer present.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{url}}/v1/saved-card-charges",
+              "host": [
+                "{{url}}"
+              ],
+              "path": [
+                "v1",
+                "saved-card-charges"
+              ],
+              "variable": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"token\",\n  \"amount\": 15000,\n  \"currency\": \"SAR\",\n  \"reference\": \"order_123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

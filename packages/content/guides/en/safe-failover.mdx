@@ -1,0 +1,106 @@
+---
+title: Test failover safely
+description: Two short tests prove that your shop moves to the second provider when the first was never reached, and stops when an answer was lost.
+seoTitle: Test payment failover without an outage | Bridrail
+status: Available
+sources: [src/testing/index.ts, src/client.ts, src/health.ts, docs/safety.md, src/http.ts]
+updated: 2026-12-24
+---
+A shop without failover loses a sale during an outage. A shop with the wrong failover charges people twice. The difference is two short tests, and you can run them on your computer in milliseconds, with prepared answers in place of an outage.
+
+The first test proves the half everybody wants: when the first provider was never reached, the second takes the payment. The second proves the half that protects you: when the first provider's answer was lost, the second must not. If you keep only one of them, keep that one.
+
+## 1. Write the two tests
+
+`fakeFetch` stands in for the network. It gives the answers that you prepared, in order, and records each request. Save this as `failover.test.mjs`:
+
+```js file=failover.test.mjs run
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Payments } from 'bridrail-fintech';
+import { fakeFetch } from 'bridrail-fintech/testing';
+
+const request = {
+  amount: 15000, currency: 'SAR', reference: 'order-1019', returnUrl: 'https://shop.example/return', idempotencyKey: 'order-1019/try-1',
+  customer: { firstName: 'Noura', email: 'noura@example.com' },
+};
+const tapAccepts = { json: { id: 'chg_1', status: 'INITIATED', amount: 150, currency: 'SAR', transaction: { url: 'https://pay.example/chg_1' }, reference: { order: 'order-1019' } } };
+
+const shop = (fetch) => new Payments({
+  providers: { moyasar: { credentials: { secretKey: 'sk_test_example' } }, tap: { credentials: { secretKey: 'sk_test_example' } } },
+  fetch, maxRetries: 0,
+});
+const hosts = (fetch) => fetch.calls.map(({ url }) => new URL(url).host);
+
+test('moves on when the first provider was never reached', async () => {
+  const fetch = fakeFetch({ error: 'refused' }, tapAccepts);
+  const payment = await shop(fetch).create(request);
+  assert.equal(payment.provider, 'tap');
+  assert.deepEqual(hosts(fetch), ['api.moyasar.com', 'api.tap.company']);
+});
+
+test('stops when the answer was lost', async () => {
+  const fetch = fakeFetch({ error: 'timeout' }, tapAccepts);
+  await assert.rejects(shop(fetch).create(request), { code: 'ambiguous_outcome', outcome: 'unknown' });
+  assert.deepEqual(hosts(fetch), ['api.moyasar.com']); // Tap was never asked
+});
+```
+
+Run it with `node --test failover.test.mjs`. Both tests pass.
+
+## 2. What the two of them really prove
+
+**The first test** starts with `{ error: 'refused' }`: the connection was refused, so no request can have arrived. The payment ends up with Tap, and `hosts` shows one request to each.
+
+**The second test** starts with `{ error: 'timeout' }`: the request went out and nothing came back. The prepared answer from Tap is there and would work. The test passes because it is never asked for. Check the recorded requests, and not only the error. An error alone does not prove that no second request was sent.
+
+`maxRetries: 0` keeps the count of requests simple. In your shop the default is two more tries, and only where a repeat cannot charge twice.
+
+## 3. Use your own request
+
+Copy the request that your shop really sends into the test. If the second provider needs a field that you do not send, the first test fails with one provider's error instead of moving on. That is a finding, not a problem with the test. [Add a second provider](/guides/second-provider) shows how to list the missing fields.
+
+Then add the other cases that matter to you:
+
+| Prepared answer | What must happen |
+| --- | --- |
+| `{ error: 'refused' }` | The second provider is used |
+| `{ status: 429 }` | The second provider is used |
+| `{ error: 'timeout' }`, `{ error: 'reset' }` | `ambiguous_outcome`, one provider asked |
+| `{ status: 503 }` | The same. An error page can come after the payment was made |
+| `{ text: '<html>' }` | The same. Nobody can read that answer |
+| `{ status: 401 }` | `authentication_error`, one provider asked |
+
+<Note>
+The fourth row surprises people. An HTTP 503 looks like "down", but a proxy in front of the provider can send it after the request was passed on. The library does not guess.
+</Note>
+
+## 4. The library stopped. Does your code?
+
+After a lost answer the library stops, and then it is your code's turn. A `catch` that tries again, a job queue that repeats everything that failed, a button that is enabled again: any of them turns a safe stop into a double charge.
+
+Run your own order code with a client that loses its answer. The `mock` provider does so for any amount that ends in `92`. Then check these four points:
+
+1. The order is in a state that blocks a new payment.
+2. The customer reads that the payment is being checked, and not that it failed.
+3. Your job queue does not run the job again with a new key.
+4. Somebody is told.
+
+## 5. Watch the circuit breaker
+
+After five technical failures in a row, the first provider is skipped for 30 seconds, and payments go straight to the second. Each try counts. To test the breaker, create the client with `now`, let it fail, and move the clock:
+
+```js
+let clock = 0;
+const payments = new Payments({ ...options, now: () => clock });
+// Five failed tries later, payments.route(request) no longer lists the provider.
+clock += 30_000; // the provider is tried again
+```
+
+Use a new client for each test. The breaker's state and the idempotency keys belong to the client, and a test that shares them depends on the order in which the tests run.
+
+## 6. Pull the plug in a sandbox
+
+Most sandboxes offer no way to lose an answer on demand. You can still watch the first half: point the first provider at a key that works, make connections to its host be refused on your test machine (send its name to `127.0.0.1` in the hosts file, where nothing listens on port 443), and create a payment. It should go to the second provider. Do not use a firewall rule that silently drops the connection: that looks like a lost answer, and the library then stops instead of moving on. Do not try this in production.
+
+[Not charging twice](/docs/unknown-outcomes) explains what to do with an order whose outcome is unknown.

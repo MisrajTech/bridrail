@@ -1,0 +1,154 @@
+---
+title: منع التكرار
+description: مفتاح منع التكرار يضمن أن تبقى محاولة الدفع الواحدة عملية واحدة، ولو ضغط العميل زر الدفع مرتين أو أُرسل الطلب من جديد.
+seoTitle: منع تكرار عملية الدفع بمفتاح idempotency | Bridrail
+status: Available
+sources: [src/idempotency.ts, docs/safety.md, src/client.ts, src/engine.ts, examples/redis-store.mjs, examples/postgres-state.ts]
+updated: 2026-12-24
+---
+سيضغط أحدهم زر الدفع مرتين. وإن لم يفعلها عميل، فستفعلها مهمة أُعيد تشغيلها أو وسيط في الشبكة كرر الطلب. مفتاح منع التكرار نص يسمّي محاولة واحدة: مرّر `idempotencyKey` مع كل تغيير، فيحصل التشغيل الثاني على النتيجة الأولى. ودون مفتاح يصبح استدعاءان متطابقان لـ `create` عمليتي دفع.
+
+```js file=repeat.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const request = { amount: 15000, currency: 'SAR', reference: 'order-1005', idempotencyKey: 'order-1005/try-1' };
+
+const first = await payments.create(request);
+const second = await payments.create(request); // a double click, a restarted job
+console.log('same payment:', first.id === second.id);
+
+try {
+  await payments.create({ ...request, amount: 20000 });
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code);
+}
+```
+
+```text
+same payment: true
+idempotency_conflict
+```
+
+## ما يحصل عليه الاستدعاء الثاني
+
+| الاستدعاء الأول بهذا المفتاح | الاستدعاء الثاني |
+| --- | --- |
+| نجح | النتيجة الأولى، ولا يُرسل شيء |
+| ما زال يعمل | `idempotency_in_progress` |
+| فشل ولم يُنفَّذ شيء | محاولة جديدة |
+| انتهى بـ `ambiguous_outcome` | `ambiguous_outcome` من جديد، مدة 30 يومًا على الأقل |
+| كانت تفاصيله مختلفة | `idempotency_conflict` |
+
+تبقى النتيجة المكتملة محفوظة 24 ساعة، وتغيّر المدة من `idempotencyTtlMs`. **بعد هذه المدة يبدأ المفتاح نفسه عملية دفع جديدة أو استردادًا جديدًا.** لذلك على كل مهمة قد يُعاد تشغيلها بعد يوم، مثل التجديد الشهري، أن تراجع سجلاتك أولًا. وإذا توقف التطبيق في منتصف استدعاء، بدا المفتاح كأنه «ما زال يعمل» خمس دقائق، ثم صار حكمه `ambiguous_outcome`، لأن أحدًا لا يعرف إلى أين وصل ذلك الاستدعاء.
+
+«تفاصيل مختلفة» تعني أي حقل في الطلب، لا المبلغ وحده. ابنِ الطلب بالطريقة نفسها كل مرة. يكفي أن تكتب الوقت داخل `description` ليصبح كل تكرار تعارضًا.
+
+## كيف تختار المفتاح
+
+كوّن المفتاح من أشياء تبقى ثابتة إذا عمل الكود من جديد.
+
+| الاستدعاء | المفتاح |
+| --- | --- |
+| أول محاولة لدفع طلب | `order-1001/try-1` |
+| رُفضت البطاقة والعميل يحاول من جديد | `order-1001/try-2` |
+| استرداد | `order-1001/refund-1` |
+| تحصيل مبلغ محجوز | `order-1001/capture` |
+| تجديد شهري | `subscription-7/2026-12` |
+
+احفظ رقم المحاولة مع الطلب قبل الاستدعاء. وهناك خطآن شائعان:
+
+- **مفتاح عشوائي يُولَّد قبل الاستدعاء مباشرة.** يحصل كل تشغيل على مفتاح جديد، فلا يتطابق مفتاحان أبدًا.
+- **رقم الطلب وحده لكل المحاولات.** بعد الرفض يعيد المفتاح نفسه العملية الأولى وصفحتها القديمة بقية اليوم. ارفع رقم المحاولة عندما يبدأ العميل محاولة جديدة وتكون السابقة قد انتهت بالحالة `failed` أو `canceled` أو `expired`. أما إذا كانت السابقة ما زالت مفتوحة أو نتيجتها مجهولة، فقد يصبح الرقم الجديد خصمًا ثانيًا.
+
+والمفتاح خاص بنوع واحد من العمليات. تحصيل واسترداد بالنص نفسه لا يتعارضان.
+
+## احفظ المفاتيح في مخزن دائم
+
+تُحفظ المفاتيح في الذاكرة ما لم تحدد غير ذلك، وتضيع كلها عند إعادة التشغيل. هذا يكفي للتجربة وللاختبارات. أما مع المال الحقيقي فمرّر مخزنًا دائمًا `store`. وهو يحفظ أربعة أشياء: المفاتيح، والإشعارات التي عولجت، وما رُدّ من كل عملية، وحدود المساعدات الذكية. وتحذّرك الحزمة مرة واحدة في الإنتاج إن لم يكن عندها إلا ذاكرتها.
+
+تأتي مع الحزمة ثلاثة مخازن في `bridrail-fintech/store`، ولا يجلب أي منها معه حزمة أخرى.
+
+| ما تشغّله | استخدم |
+| --- | --- |
+| خادم واحد له قرص | `new FileStore('/var/lib/shop/bridrail')` |
+| عدة خوادم، أو دوال سحابية تبدأ وتنتهي | `new PostgresState(pool)` أو `redisStore(client)` |
+| البوابة أو سطر الأوامر | لا شيء، فعندهما ملفات في مجلد `--state` |
+
+```js
+import { Payments } from 'bridrail-fintech';
+import { FileStore } from 'bridrail-fintech/store';
+
+const payments = new Payments({ store: new FileStore('/var/lib/shop/bridrail') });
+```
+
+### مخزن من عندك
+
+للمخزن ثلاث دوال، وواحدة منها يجب أن تكون ذرّية. الدالة `claim` إما أن تكتب السجل وتعيد `undefined`، وإما أن تعيد السجل الموجود. وإذا أمكن أن يحصل خادمان معًا على `undefined`، فالمخزن لا يحمي من شيء.
+
+يستخدم هذا المثال <bdi>SQLite</bdi> المدمجة في <bdi>Node.js 22.13</bdi> أو أحدث. والجملة نفسها تعمل في <bdi>PostgreSQL</bdi>.
+
+```js file=sql-store.mjs run
+import { DatabaseSync } from 'node:sqlite';
+import { Payments } from 'bridrail-fintech';
+
+const db = new DatabaseSync(':memory:'); // use a file, or your own database
+db.exec('CREATE TABLE payment_keys (key TEXT PRIMARY KEY, record TEXT NOT NULL, expires_at INTEGER NOT NULL)');
+
+const upsert = `INSERT INTO payment_keys (key, record, expires_at) VALUES (?, ?, ?)
+  ON CONFLICT (key) DO UPDATE SET record = excluded.record, expires_at = excluded.expires_at`;
+
+const store = {
+  // One statement decides who was first. A key is taken only when it is free or has expired.
+  async claim(key, record, ttlMs) {
+    const now = Date.now();
+    const taken = db.prepare(`${upsert} WHERE payment_keys.expires_at <= ? RETURNING key`).get(key, JSON.stringify(record), now + ttlMs, now);
+    if (taken) return undefined;
+    return JSON.parse(db.prepare('SELECT record FROM payment_keys WHERE key = ?').get(key).record);
+  },
+  async put(key, record, ttlMs) {
+    db.prepare(upsert).run(key, JSON.stringify(record), Date.now() + ttlMs);
+  },
+  async delete(key) {
+    db.prepare('DELETE FROM payment_keys WHERE key = ?').run(key);
+  },
+};
+
+// Two clients stand for two servers that share the table.
+const request = { amount: 15000, currency: 'SAR', reference: 'order-1006', idempotencyKey: 'order-1006' };
+const first = await new Payments({ provider: 'mock', store }).create(request);
+const second = await new Payments({ provider: 'mock', store }).create(request);
+console.log('same payment:', first.id === second.id);
+```
+
+```text
+same payment: true
+```
+
+وفي <bdi>Redis</bdi> يحجز الأمر `SET key value NX PX ttl` المفتاح في خطوة ذرّية واحدة. لا تستخدم قراءة تتبعها كتابة.
+
+ثلاثة أمور عن المخزن المشترك:
+
+- **احمه كما تحمي قاعدة بياناتك.** فيه العمليات كما عادت من المزوّد، ومنها رموز البطاقات المحفوظة.
+- **لا يحتفظ بالحقل `payment.raw`.** هذا الحقل مخفي عن <bdi>JSON</bdi>، فيعيد الاستدعاء المكرر العملية من دونه.
+- **إذا تعذّر الوصول إلى المخزن، فشل `create` قبل أن يُسأل المزوّد.** الخطأ الذي تلتقطه عندئذ هو خطأ المخزن نفسه.
+
+وفي المخزن نفسه تُحفظ معرّفات إشعارات <bdi>webhook</bdi> التي عولجت.
+
+## أي المزوّدين يتعرف على المفتاح المكرر
+
+لدى بعض المزوّدين منع تكرار خاص بهم. إذا أعلنت الوصلة ذلك، أرسلت الحزمة المفتاح مع الطلب، وجاز لها أن تكرر طلبًا ضاع جوابه، لأن المزوّد سيتعرف عليه. تفعل ذلك مرتين على الأكثر بعد انقطاع الاتصال، ومرة واحدة بعد انتهاء المهلة. وإن لم يصل جواب عن هذا أيضًا، انتهى الاستدعاء هنا كذلك بـ `ambiguous_outcome`، فتحقق قبل أن ترسل شيئًا بمفتاح جديد.
+
+| المزوّد | العمليات |
+| --- | --- |
+| <bdi>Tap</bdi> | الإنشاء والتحصيل والاسترداد والخصم من بطاقة محفوظة |
+| <bdi>Checkout.com</bdi> | التحصيل وإلغاء الحجز والاسترداد |
+| <bdi>Moyasar</bdi> | الخصم من بطاقة محفوظة |
+| الباقون | لا شيء معلن |
+
+تحتفظ <bdi>Tap</bdi> بمفاتيحها 24 ساعة. وفي كل ما عدا ذلك يحميك المفتاح من تكرارك أنت، ولا يفيد إذا نفّذ المزوّد الطلب وضاع جوابه. ذلك موضوع صفحة [منع الخصم مرتين](/docs/unknown-outcomes).
+
+## عبر البوابة ومع الوكلاء
+
+القواعد في <bdi>REST</bdi> و<bdi>MCP</bdi> وسطر الأوامر أشد. إذا لم ترسل مفتاحًا، صار المرجع `reference` هو مفتاح العملية الجديدة، فيبقى الطلب نفسه بالتفاصيل نفسها عملية دفع واحدة مدة 24 ساعة، ثم يصبح بعدها عملية جديدة. ويحمل الجواب المكرر العلامة `"replayed": true`. وإذا أردت محاولة ثانية فعلًا، فأرسل مفتاحًا جديدًا. انظر [البوابة](/docs/gateway).

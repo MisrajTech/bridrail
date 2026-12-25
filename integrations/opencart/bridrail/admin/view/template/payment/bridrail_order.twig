@@ -1,0 +1,38 @@
+<h3>{{ text_attempts }}</h3>
+{% if attempts %}
+<table class="table table-bordered">
+  {% for one in attempts %}
+    <tr><td dir="ltr">{{ one.key }}</td><td>{{ one.at }}</td><td dir="ltr">{{ one.amount }}</td><td>{{ one.status }}</td><td dir="ltr">{{ one.id }}</td><td>{{ one.reason }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}<p>{{ text_none }}</p>{% endif %}
+<h3>{{ text_refunds }}</h3>
+{% if refunds %}
+<table class="table table-bordered">
+  {% for one in refunds %}
+    <tr><td dir="ltr">{{ one.key }}</td><td>{{ one.at }}</td><td dir="ltr">{{ one.amount }}</td><td>{{ one.status }}</td><td dir="ltr">{{ one.id }}</td><td>{{ one.reason }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}<p>{{ text_none }}</p>{% endif %}
+{% if paid %}
+<form class="bridrail-change row g-2 mb-3">
+  <input type="hidden" name="change" value="refund"/>
+  <div class="col-auto"><label for="bridrail-amount">{{ entry_amount }}</label> <input type="text" inputmode="decimal" name="amount" id="bridrail-amount" class="form-control" required/></div>
+  <div class="col-auto"><label for="bridrail-reason">{{ entry_reason }}</label> <input type="text" name="reason" id="bridrail-reason" maxlength="200" class="form-control"/></div>
+  <div class="col-auto align-self-end"><button class="btn btn-danger">{{ button_refund }}</button></div>
+</form>
+{% endif %}
+<form class="bridrail-change mb-2"><input type="hidden" name="change" value="check"/><button class="btn btn-light">{{ button_check }}</button></form>
+{% if lost %}<form class="bridrail-change"><input type="hidden" name="change" value="release"/><button class="btn btn-warning">{{ button_release }}</button></form>{% endif %}
+<p id="bridrail-answer" role="status"></p>
+<script type="text/javascript"><!--
+$('.bridrail-change').on('submit', function (event) {
+    event.preventDefault();
+    var button = $(this).find('button').prop('disabled', true);
+    $.post('{{ action|raw }}'.replace(/&amp;/g, '&'), $(this).serialize(), null, 'json').done(function (json) {
+        $('#bridrail-answer').text(json['success'] || json['error']);
+    }).fail(function () {
+        $('#bridrail-answer').text('?');
+    }).always(function () { button.prop('disabled', false); });
+});
+//--></script>

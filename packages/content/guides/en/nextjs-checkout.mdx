@@ -1,0 +1,185 @@
+---
+title: A Next.js checkout
+description: Five small files give a Next.js shop a payment page for any configured provider. The order itself is what prevents a second payment.
+seoTitle: Next.js payment checkout with webhooks | Bridrail
+status: Experimental
+sources: [packages/checkout/README.md, packages/checkout/src/server.ts, examples/store/lib/payments.ts, examples/store/simulator.mjs, src/testing/simulator.ts]
+updated: 2026-12-24
+---
+Five small files, and a Next.js order becomes something a customer can pay for. The checkout package brings the page and the server route. You bring an order that can be found and saved, and that order is also what stops two servers from charging for it twice. At the end you pay for an order against a practice provider on your own computer, without an account.
+
+You need a Next.js project with the App Router and TypeScript. This was built and paid through with Next.js 16.5 and React 19, against the practice provider from step 6.
+
+## 1. Install both packages
+
+```sh
+npm install bridrail-fintech bridrail-fintech-checkout
+```
+
+[Installation](/docs/installation) says where the two files come from.
+
+## 2. Orders
+
+The checkout needs two things from your orders: to read one, and to write it only if nobody else wrote in between. The `version` makes the second possible. Save this as `lib/orders.ts`, and replace the `Map` with your database:
+
+```ts
+import 'server-only';
+import type { Attempt, CheckoutStatus } from 'bridrail-fintech-checkout/server';
+
+export interface Order {
+  id: string; amount: number; currency: string; version: number;
+  status: CheckoutStatus; attempts: Attempt[]; paymentId?: string; refundNeeded: string[];
+}
+
+// Replace this Map with a table. `version` changes with every write.
+const memory = globalThis as unknown as { orders?: Map<string, Order> };
+const orders = (memory.orders ??= new Map());
+
+export const findOrder = async (id: string) => orders.get(id);
+
+export async function createOrder(amount: number, currency: string): Promise<Order> {
+  // Whoever has the number can open the order, so it must not be guessable.
+  const order: Order = { id: crypto.randomUUID(), amount, currency, version: 1, status: 'open', attempts: [], refundNeeded: [] };
+  orders.set(order.id, order);
+  return order;
+}
+
+/** UPDATE orders SET …, version = version + 1 WHERE id = … AND version = … */
+export async function updateOrder(id: string, version: number, change: Partial<Order>): Promise<boolean> {
+  const order = orders.get(id);
+  if (!order || order.version !== version) return false;
+  orders.set(id, { ...order, ...change, version: version + 1 });
+  return true;
+}
+```
+
+The `Map` is lost when the process stops, and it is not shared between servers. It is here so that you can try the guide in a few minutes.
+
+## 3. Payments
+
+Save this as `lib/payments.ts`:
+
+```ts
+import 'server-only';
+import { Payments } from 'bridrail-fintech';
+import { simulatorFetch } from 'bridrail-fintech/testing';
+import { checkoutRoute, type CheckoutHandler } from 'bridrail-fintech-checkout/server';
+import { findOrder, updateOrder } from './orders';
+
+const url = process.env.PUBLIC_URL ?? 'http://localhost:3000';
+const practice = process.env.PAYMENT_SIMULATOR; // never set this in production
+
+let route: CheckoutHandler | undefined;
+/** Made on first use, so that `next build` needs no keys. */
+export const checkout = () => route ??= checkoutRoute(
+  new Payments(practice ? { fetch: simulatorFetch(practice) } : {}), // providers and keys come from the environment
+  {
+    url: `${url}/api/checkout`,
+    resultUrl: (id) => `${url}/orders/${id}`,
+    order: (id) => findOrder(id),
+    async save(id, { attempts, status, before, payment, paidAgain }, was) {
+      const written = await updateOrder(id, Number(was.version), {
+        attempts, status, paymentId: payment?.id,
+        refundNeeded: [...new Set([...(was.refundNeeded as string[]), ...(paidAgain ?? []).map((extra) => extra.id)])], // never forget one
+      });
+      if (!written) return false; // somebody else was faster: the checkout reads the order again
+      if (status === 'paid' && before !== 'paid') console.log('Fulfil order', id);
+      return true;
+    },
+  },
+);
+```
+
+- **No provider is named.** Which one takes the money comes from the environment.
+- **`save` returns `false` when it was too late.** This is what stops two servers from starting two payments for one order. Do not leave it out.
+- **Fulfil only when the order turns paid.** `before !== 'paid'` matters, because `save` may be called again for a paid order. Put it on your "to ship" list in the same write as `status`, and let a worker ship. If shipping failed right here, the order would stay paid and nobody would send it.
+- **`refundNeeded`** receives payments that came on top of the one that counts. Have somebody refund them.
+
+The order number is a random id here, so whoever has it may see the order. If yours can be guessed, `order` also receives the customer's request as its second argument. Check there that the order is theirs, and return `undefined` if it is not.
+
+## 4. The route
+
+Save this as `app/api/checkout/[...path]/route.ts`. It answers everything that the page, the provider and the returning customer need.
+
+```ts
+import { checkout } from '@/lib/payments';
+
+export const GET = (request: Request) => checkout()(request);
+export const POST = GET;
+```
+
+## 5. The page
+
+Save this as `app/orders/[id]/page.tsx`:
+
+```tsx
+import { notFound } from 'next/navigation';
+import { Checkout } from 'bridrail-fintech-checkout/react';
+import { findOrder } from '@/lib/orders';
+
+export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!await findOrder(id)) notFound();
+  return <main><h1>Your order</h1><Checkout order={id} locale="en" /></main>;
+}
+```
+
+One page is enough for paying, waiting and the receipt. The component shows whichever is true. For the example, `app/page.tsx` creates an order:
+
+```tsx
+import { redirect } from 'next/navigation';
+import { createOrder } from '@/lib/orders';
+
+async function buy() {
+  'use server';
+  const order = await createOrder(24900, 'SAR'); // the price comes from the server
+  redirect(`/orders/${order.id}`);
+}
+
+export default function Shop() {
+  return <form action={buy}><button>Buy for SAR 249.00</button></form>;
+}
+```
+
+## 6. A provider to practise with
+
+Save this as `simulator.mjs` in the project's folder. It plays a provider on your computer, with a payment page and webhooks.
+
+```js
+import { startSimulator } from 'bridrail-fintech/testing';
+
+const { url } = await startSimulator(4700, {
+  webhooks: { moyasar: { url: 'http://localhost:3000/api/checkout/webhook/moyasar', secret: 'practice-token' } },
+});
+console.log(`Practice providers on ${url}. No money moves here.`);
+```
+
+And this as `.env.local`:
+
+```sh
+PUBLIC_URL=http://localhost:3000
+PAYMENT_PROVIDER=moyasar
+MOYASAR_SECRET_KEY=sk_test_practice
+MOYASAR_WEBHOOK_SECRET=practice-token
+PAYMENT_SIMULATOR=http://127.0.0.1:4700
+```
+
+Start both, each in its own terminal:
+
+```sh
+node simulator.mjs
+npm run dev
+```
+
+Open `http://localhost:3000`, buy, and choose on the payment page what the bank says. When you approve, the terminal of the shop prints `Fulfil order` once, although both your return and the webhook report the payment. Then try a refusal, and try the back button.
+
+## 7. Swap the practice provider for yours
+
+1. Remove `PAYMENT_SIMULATOR` and put your own test keys in the environment.
+2. Give `PUBLIC_URL` an address that the provider can reach. Webhooks do not arrive at `localhost`.
+3. Enter the webhook address in the provider's dashboard where it is needed. For Moyasar it is `<PUBLIC_URL>/api/checkout/webhook/moyasar`.
+4. Run `checkout().settle(id)` every few minutes for orders that are `open`, `processing` or `unresolved` and have attempts. This finds the customer who paid and never came back while no webhook arrived.
+5. Give the route more time than 20 seconds, or lower `timeoutMs` with care. A function that is stopped in the middle of a payment leaves an order that a person has to look at.
+6. Take a look at every order with the status `unresolved`. The checkout blocks it on purpose.
+
+[Go to production](/guides/go-to-production) has the full order of work. To change the looks, see [checkout components](/docs/checkout). For Arabic, see [build an Arabic checkout](/guides/arabic-checkout).

@@ -1,0 +1,72 @@
+---
+title: Versions and migration
+description: Pin the exact version and upgrade when you decide to. What is public, what may change before 1.0, and how to move an existing integration over.
+seoTitle: Upgrade and migrate a payment integration | Bridrail
+status: Available
+sources: [CHANGELOG.md, src/errors.ts, package.json, src/idempotency.ts, SECURITY.md, packages/checkout/package.json]
+updated: 2026-12-25
+---
+An upgrade of payment code should be something you decide, and never something that happens to you. Pin the exact version, read the changelog, then change it. The current version of both packages is 0.2.1. The project follows semantic versioning, and before 1.0 a minor version may break the public interface. The changelog says so when it does.
+
+## What you may build on
+
+| Part | Promise |
+| --- | --- |
+| Methods and options in the documentation | Public |
+| Error codes, payment statuses and webhook event types | Public. New ones can be added in a minor version |
+| The form of ids, `provider:native-id` | Public |
+| `payment.raw` | Not public. It is the provider's answer, and the provider can change it |
+| The text of `message` | Not public. Do not compare it in code |
+| Files under `dist` | Not public |
+
+Because a minor version can add a status or an error code, write a default branch. Treat a status that your code does not know like `unknown`: do not fulfil and do not charge again.
+
+## Upgrade in five steps
+
+1. Read `CHANGELOG.md`, which is inside the package.
+2. Install the new version by its number, with `npm install --save-exact`. The checkout package needs a version of `bridrail-fintech` that fits, so update both together.
+3. Run your tests, with the unknown outcome among them.
+4. Make one sandbox payment for each provider: pay, decline, refund.
+5. Deploy at a quiet time, and keep the old version ready.
+
+Old and new processes run side by side during a deployment and share one idempotency store. Records keep their form within a version. If the changelog says that the form changed, let running payments finish before you switch.
+
+Only the latest minor version gets security fixes before 1.0.
+
+## If you have a 0.1.0 candidate
+
+Replace it. Version 0.2.0 fixes every fault that was found when 0.1.0 was taken apart, several of them about money: refunds that were counted twice under two ids, orders that still looked paid after a refund, Iraqi dinars shown too high in the checkout, and a command that ran in production although it said `--yes=false`. The [changelog](/changelog) lists all of them.
+
+The names have changed as well. This prints the version that you have:
+
+```sh
+npx bridrail-fintech --version
+```
+
+| | In 0.1.0 | In 0.2.0 |
+| --- | --- | --- |
+| Packages | `fintech-router`, `fintech-router-checkout` | `bridrail-fintech`, `bridrail-fintech-checkout` |
+| Command | `fintech-router` | `bridrail`, or `bridrail-fintech` |
+| Configuration file | `fintech-router.config.json` | `bridrail.config.json` |
+| State folder | `~/.fintech-router` | `~/.bridrail` |
+| Header of forwarded webhooks | `x-fintech-router-signature` | `x-bridrail-signature` |
+
+Move the old state folder to the new place before you start the gateway. It holds the keys, the limits and the audit log, and without it a repeated request would be a new payment. `PAYMENT_PROVIDER`, the provider keys, the ids of payments and the error codes are the same.
+
+## Coming from a provider's own SDK, one payment at a time
+
+You do not have to change everything at once.
+
+1. Send new payments through `Payments`, with the same provider and the same keys.
+2. Keep the old code for payments that were made with it. They have ids without a provider's name, and the library accepts only ids that it returned.
+3. Convert your stored amounts to whole minor units, or convert at the call with `fromDecimal`.
+4. Give the provider a new webhook address for the new code. Keep the old address until its last payment is settled.
+5. Remove the old code once its last refund is no longer possible.
+
+## Moving to another provider
+
+Change `PAYMENT_PROVIDER` and add the new keys. Your code stays the same if it already sends the customer details that the new provider needs and handles all three kinds of `nextAction`. Keep the old provider configured for its open payments and refunds. Saved cards do not move, because a token works only with the provider that issued it. [Add a second provider](/guides/second-provider) goes through it.
+
+## The name
+
+The project is called Bridrail, and its packages are `bridrail-fintech` and `bridrail-fintech-checkout`. The Python client is `bridrail-fintech` on PyPI, and you import it as `bridrail`. The clients for Go, Rust, PHP, Java and Ruby are called `bridrail`.

@@ -1,0 +1,64 @@
+name: Provider adapter
+description: A sandbox run, a correction to a connector, or a provider that is missing.
+labels: ["type: adapter", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A sandbox run is the most useful thing that you can bring. You may write in English or Arabic.
+        For a new provider, `docs/provider-adapter-template.md` lists the facts that are needed.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - I have a test account and can do a sandbox run
+        - I did a sandbox run, and this is the result
+        - A connector does something wrong
+        - I want to write a connector for a new provider
+        - I wish for a provider, and cannot write the connector
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and country
+      placeholder: Moyasar, Saudi Arabia
+    validations:
+      required: true
+  - type: input
+    id: documentation
+    attributes:
+      label: The provider's public documentation for servers
+      description: A link that opens without an account. If there is none, say so. That often decides whether a connector is possible.
+    validations:
+      required: true
+  - type: textarea
+    id: facts
+    attributes:
+      label: What you know
+      description: |
+        For a run: the date, what you did (pay, decline, refund), and the status at each step.
+        For a new provider: how it writes amounts, its statuses, how it signs webhooks, and whether it ignores a repeated request.
+    validations:
+      required: true
+  - type: dropdown
+    id: relation
+    attributes:
+      label: Do you work for this provider or a competitor?
+      description: You are welcome either way. The governance rules ask that it is said.
+      options:
+        - "No"
+        - "Yes, for this provider"
+        - "Yes, for a competitor"
+    validations:
+      required: true
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no key, merchant number, card number or customer detail here, not even an expired test key.
+          required: true
+        - label: Each fact about the provider has a source, or I say that it comes from my own run.
+          required: true

@@ -1,0 +1,37 @@
+# The labels of the repository.
+# Colours are from the brand. A colour never says something that the name does not.
+
+# What it is
+- { name: "type: bug", color: "FFC98F", description: "Does not do what the documentation says" }
+- { name: "type: docs", color: "8FA2EE", description: "A page is wrong, unclear or missing something" }
+- { name: "type: translation", color: "8FA2EE", description: "A language, or a review by a native speaker" }
+- { name: "type: adapter", color: "0445F5", description: "A provider: a sandbox run, a correction or a new connector" }
+- { name: "type: feature", color: "77FBA4", description: "Something new" }
+
+# Where it is
+- { name: "area: sdk", color: "1E2856", description: "The SDK, its clients and the checkout, in sdk/" }
+- { name: "area: checkout", color: "1E2856", description: "The checkout package. Needs the SDK's source" }
+- { name: "area: mcp", color: "1E2856", description: "packages/mcp and the remote server" }
+- { name: "area: skills", color: "1E2856", description: "skills/" }
+- { name: "area: content", color: "1E2856", description: "packages/content, in English and Arabic" }
+- { name: "area: website", color: "1E2856", description: "rails.brdgpay.com. Its source is not in this repository" }
+
+# What matters about it
+- { name: "money safety", color: "232323", description: "Money could move twice, or an order could wrongly count as paid" }
+- { name: "sandbox run", color: "77FBA4", description: "Needs or brings a payment in a provider's own test system" }
+- { name: "accessibility", color: "EFEFEC", description: "Keyboard, screen reader, contrast, motion, direction" }
+
+# Where it stands
+- { name: "needs triage", color: "EFEFEC", description: "Nobody has read it yet" }
+- { name: "needs information", color: "EFEFEC", description: "Waits for an answer from the person who opened it" }
+- { name: "needs source", color: "EFEFEC", description: "A fact about a provider has no source yet" }
+- { name: "needs native review", color: "EFEFEC", description: "Waits for a native speaker" }
+- { name: "blocked", color: "EFEFEC", description: "Waits for something else, which the issue names" }
+
+# For people who want to help
+- { name: "good first issue", color: "77FBA4", description: "Small, and says how to check the result" }
+- { name: "help wanted", color: "77FBA4", description: "The maintainers would like somebody to take it" }
+
+# How it ended
+- { name: "duplicate", color: "EFEFEC", description: "Another issue has it" }
+- { name: "not planned", color: "EFEFEC", description: "Left out on purpose. The issue says why" }

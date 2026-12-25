@@ -1,0 +1,140 @@
+---
+title: الإعدادات
+description: اختر مزوّد الدفع ومفاتيحه، والاختبار أو المال الحقيقي، من متغيرات البيئة أو من الكود. ووضع الاختبار هو الافتراضي.
+seoTitle: إعداد مفاتيح الدفع ومتغيرات البيئة | Bridrail
+status: Available
+sources: [src/client.ts, src/registry.ts, src/cli.ts, examples/bridrail.config.json, SECURITY.md]
+updated: 2026-12-24
+---
+تشرح هذه الصفحة كيف تخبر <bdi>Bridrail</bdi> أي مزوّد دفع يستخدم، وبأي مفاتيح، وهل المال حقيقي. تبقى هذه الإعدادات خارج الكود، فنقل متجر إلى مزوّد آخر تغيير في متغيرين فقط. اكتب `new Payments()` دون خيارات، فيأتي المزوّد ومفاتيحه وبيئته كلها من خارج الكود. ومرّر خيارات إذا أردت قواعد، أو عدة مزوّدين، أو مخزنًا. والبيئة الافتراضية هي `sandbox`، فلا مال حقيقي إلا إذا طلبته أنت.
+
+## بمتغيرات البيئة
+
+```sh
+PAYMENT_ENVIRONMENT=sandbox
+PAYMENT_PROVIDER=moyasar,tap
+MOYASAR_SECRET_KEY=sk_test_...
+MOYASAR_WEBHOOK_SECRET=...
+TAP_SECRET_KEY=sk_test_...
+PAYMENT_RETURN_URL=https://shop.example/return
+PAYMENT_WEBHOOK_URL=https://shop.example/webhooks/{provider}
+```
+
+| المتغير | المعنى |
+| --- | --- |
+| `PAYMENT_ENVIRONMENT` | `sandbox` أو `production`. أي قيمة أخرى تمنع إنشاء الكائن |
+| `PAYMENT_PROVIDER` | مزوّد واحد، أو عدة مزوّدين بترتيب الأفضلية |
+| `<PROVIDER>_<CREDENTIAL>` | قيمة واحدة من بيانات الدخول، مثل `PAYTABS_PROFILE_ID` |
+| `PAYMENT_API_KEY` | السرّ الرئيسي، إذا سمّيت مزوّدًا واحدًا فقط |
+| `PAYMENT_RETURN_URL` | يُستخدم إذا خلا الطلب من `returnUrl` |
+| `PAYMENT_WEBHOOK_URL` | يُستخدم إذا خلا الطلب من `webhookUrl` |
+
+إذا لم تضبط `PAYMENT_PROVIDER`، عملت الحزمة مع كل مزوّد اكتملت متغيراته المطلوبة. ويعرض `npx bridrail-fintech providers <id>` متغيرات مزوّد واحد، مع ملاحظة قصيرة عن مكان كل منها.
+
+ويُتجاهل `PAYMENT_API_KEY` إذا سمّيت عدة مزوّدين. فالمفتاح الذي لا يحمل اسمًا قد يصل إلى الشركة الخطأ، ولذلك يحتاج كل مزوّد عندئذ إلى متغير خاص به.
+
+## في الكود
+
+```js
+const payments = new Payments({
+  environment: 'sandbox',
+  providers: {
+    moyasar: { credentials: { secretKey: process.env.MOYASAR_SECRET_KEY } },
+    tap: {}, // TAP_SECRET_KEY is read from the environment
+  },
+  defaults: { returnUrl: 'https://shop.example/return', locale: 'ar' },
+});
+```
+
+لمزوّد واحد استخدم `provider` و`credentials` بدل `providers`. والجمع بين الطريقتين خطأ. القيمة التي تمررها في الكود تُقدَّم على متغير البيئة. وإذا أخطأت في اسم أحد بيانات الدخول رفضته الحزمة، وذكرت لك الأسماء المعروفة.
+
+## الخيارات
+
+| الخيار | الافتراضي | المعنى |
+| --- | --- | --- |
+| `provider` و`credentials` | من البيئة | مزوّد واحد ومفاتيحه |
+| `providers` | من البيئة | عدة مزوّدين. ترتيبهم هو الأفضلية الافتراضية |
+| `environment` | `sandbox` | `sandbox` أو `production` |
+| `routing` | لا شيء | القواعد والاستراتيجية والأوزان والرسوم و`failover`. انظر [التوجيه](/docs/routing) |
+| `defaults` | لا شيء | `returnUrl` و`cancelUrl` و`webhookUrl` و`locale` و`country` لكل العمليات |
+| `store` | الذاكرة | مكان مفاتيح منع التكرار ومعرّفات الإشعارات. انظر [منع التكرار](/docs/idempotency) |
+| `idempotencyTtlMs` | 24 ساعة | مدة حفظ النتيجة المكتملة |
+| `timeoutMs` | 20000 | مهلة كل طلب إلى المزوّد |
+| `maxRetries` | 2 | محاولات إضافية، فقط حيث لا يمكن أن يؤدي التكرار إلى خصم ثانٍ |
+| `health` | 5 مرات فشل و30 ثانية | متى يوقَف مزوّد متعطل وكم من الوقت |
+| `onTrace` | لا شيء | تُستدعى بعد كل اتصال بمزوّد. انظر [المراقبة](/docs/observability) |
+| `connectors` | لا شيء | وصلاتك أنت. انظر [أضف مزوّد دفع جديدًا](/guides/write-a-connector) |
+| `fetch` | الدالة العامة | استبدلها في الاختبارات |
+
+إذا لم يجب المزوّد، انتظر العميل مهلة واحدة. وإذا كان المزوّد يتعرف على الطلب المكرر، كما تفعل <bdi>Tap</bdi>، أُرسل الطلب نفسه مرة ثانية، فقد تصبح مهلتين. ولا تصبح ثلاثًا أبدًا.
+
+## اكتشف المفتاح الناقص عند بدء التطبيق
+
+إنشاء الكائن لا يفحص إلا أسماء المزوّدين. أما المفاتيح فتُفحص عند أول استخدام، وقد يكون أول من يستخدمها عميلًا. استدعِ `describe` لكل مزوّد عند بدء التطبيق، فيظهر المفتاح الناقص وأنت تنظر.
+
+```js file=check-setup.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({
+  providers: {
+    moyasar: { credentials: { secretKey: 'sk_test_example' } },
+    tap: {}, // no key given here, and none in the environment
+  },
+});
+
+// `describe` loads the connector and checks its credentials. It contacts nobody.
+for (const id of payments.providers) {
+  try {
+    const { name, operations, requires } = await payments.describe(id);
+    console.log(`${name}: ${operations.join(', ')}`);
+    console.log(`  needs: ${requires.join(', ') || 'nothing extra'}`);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(`${id}: ${error.code}`);
+  }
+}
+```
+
+```text
+Moyasar: create, retrieve, capture, void, refund, chargeSavedCard, verifyWebhook
+  needs: nothing extra
+tap: configuration_error
+```
+
+ومن سطر الأوامر يفعل `npx bridrail-fintech doctor` الشيء نفسه. كلاهما يفحص وجود القيم وشكلها فقط. أما هل يقبل المزوّد المفتاح، فلا تعرفه إلا من أول جواب له.
+
+## مفاتيح الاختبار والمفاتيح الحقيقية
+
+ترفض الحزمة مفتاح الاختبار في الإنتاج، والمفتاح الحقيقي في بيئة الاختبار، إذا كان شكل المفتاح يدل على نوعه.
+
+| المزوّد | ما يُكتشف |
+| --- | --- |
+| <bdi>Moyasar</bdi> و<bdi>Tap</bdi> و<bdi>Checkout.com</bdi> و<bdi>Tabby</bdi> | مفتاح اختبار في الإنتاج، ومفتاح حقيقي في بيئة الاختبار |
+| <bdi>iyzico</bdi> | مفتاح اختبار في الإنتاج |
+| كل الباقين | لا شيء. افحص بنفسك قبل الإطلاق |
+
+والمزوّد `mock` يرفض العمل في الإنتاج.
+
+## خيارات يعرفها مزوّد واحد
+
+يحمل `providerOptions` في الطلب ما لا يوجد إلا عند مزوّد واحد. تقرأ كل وصلة الجزء الخاص بها وتتجاهل الباقي.
+
+```js
+await payments.create({ ...request, providerOptions: { iyzico: { identityNumber: buyer.identityNumber } } });
+```
+
+تشترط <bdi>iyzico</bdi> رقم هوية المشتري. مرّره عند إنشاء العملية، ولا تكتبه في سجلاتك.
+
+## ملف لسطر الأوامر
+
+يقرأ سطر الأوامر والبوابة أيضًا الملف `bridrail.config.json` من المجلد الحالي، أو الملف الذي تسمّيه بـ `--config`. يأخذ الملف خيارات الكائن نفسها، ما عدا الدوال.
+
+```json
+{
+  "environment": "sandbox",
+  "providers": { "moyasar": {}, "tap": {} },
+  "routing": { "rules": [{ "when": { "currency": "SAR" }, "providers": ["moyasar", "tap"] }] }
+}
+```
+
+قيمة `PAYMENT_ENVIRONMENT` تُقدَّم على الملف. لا تضع بيانات الدخول في الملف، واتركها في متغيرات البيئة، لأن الملفات تنتهي في <bdi>Git</bdi>. والحزمة نفسها لا تقرأ هذا الملف، بل يقرؤه سطر الأوامر والبوابة فقط.

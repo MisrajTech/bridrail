@@ -1,0 +1,7 @@
+{
+  "port": 8090,
+  "accounts": { "clearing": "1150", "receivable": "1200", "fees": "6100", "bank": "1010", "inputTax": "1410" },
+  "forward": ["https://shop.example/?wc-api=bridrail_webhook"],
+  "books": [{ "type": "json", "url": "https://middleware.example/journal", "token": "$ERP_TOKEN" }],
+  "csv": "journal.csv"
+}

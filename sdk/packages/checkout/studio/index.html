@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Checkout studio</title>
+<meta name="description" content="A studio for shaping a payment checkout. Choose a look, colours, corners and how the ways to pay are laid out, and watch the real checkout change in English and Arabic. Try what the customer sees when a payment works, is declined or stays unknown, then copy the settings or the code for React, Next.js, Vue, Angular, Svelte or plain HTML.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#d7e4dc,#101c17);--panel:light-dark(#fff,#1b2822);--ink:light-dark(#10241b,#eaf2ed);--soft:light-dark(#4b6156,#a3b8ad);--rule:light-dark(#cbd8d0,#33433b);--key:light-dark(#10241b,#eaf2ed);--on:light-dark(#fff,#10241b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Readex Pro',system-ui,sans-serif;overflow-x:clip}
+h1{font-size:24px;line-height:1.15;margin:0;font-weight:600}h2{font-size:16px;font-weight:600;margin:0 0 10px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:18px max(20px,3vw)}header p{margin:0;color:var(--soft);flex:1 1 260px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:20px;padding:0 max(20px,3vw) 32px;align-items:start}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+.set{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:0;padding:0}.set button{min-height:44px;padding:8px 14px;border:1.5px solid var(--rule);border-radius:10px;background:none}.set button[aria-pressed=true]{border-color:var(--key);background:var(--key);color:var(--on)}
+.stage{position:sticky;top:12px;display:grid;gap:14px}
+.screens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.screen{border-radius:18px;padding:22px;min-height:620px;transition:background .2s}
+.screens[data-one] .screen:not([data-main]){display:none}.screens[data-one]{grid-template-columns:minmax(0,430px);justify-content:center}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}.bar h2{margin:0}
+aside{display:grid;gap:26px;background:var(--panel);border-radius:18px;padding:22px}
+.looks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.look{display:grid;gap:7px;padding:8px;border:1.5px solid var(--rule);border-radius:12px;background:none;text-align:start;font-size:14px}.look i{display:block;height:44px;border-radius:7px;position:relative;overflow:hidden}.look i::after{content:"";position:absolute;inset:auto 7px 7px;height:9px;border-radius:3px;background:var(--x)}.look i::before{content:"";position:absolute;inset:7px 7px auto;height:16px;border-radius:4px;background:var(--y)}
+.look[aria-pressed=true],.shape[aria-pressed=true]{border-color:var(--key);box-shadow:0 0 0 1.5px var(--key)}
+.shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.shape{display:grid;gap:7px;padding:10px 8px 8px;border:1.5px solid var(--rule);border-radius:12px;background:none;font-size:14px}
+.shape span{display:grid;height:50px;gap:3px;align-content:center}.shape b{display:block;border-radius:3px;background:var(--rule)}.shape b:first-child{background:var(--key)}
+.rows b{height:12px}.tiles{grid-template-columns:1fr 1fr}.tiles b{height:20px}.wallet b{height:26px;margin-top:-17px;box-shadow:0 -1.5px 0 var(--panel)}.wallet b:first-child{margin-top:0}
+.line{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px}.line input[type=range]{width:150px;accent-color:var(--key)}.line input[type=color]{width:56px;height:36px;padding:0;border:1.5px solid var(--rule);border-radius:9px;background:none}.line output{color:var(--soft);min-width:44px;text-align:end;font-variant-numeric:tabular-nums}
+.line+.line{margin-top:6px}.ways{list-style:none;margin:0;padding:0}.ways li{display:flex;align-items:center;gap:8px;min-height:46px;border-bottom:1px solid var(--rule)}.ways li:last-child{border:0}.ways label{flex:1;display:flex;align-items:center;gap:10px;min-height:44px}.ways input[type=checkbox]{width:20px;height:20px;accent-color:var(--key)}.ways input[type=number]{width:52px;min-height:36px;border:1.5px solid var(--rule);border-radius:8px;background:none;text-align:center}.ways button{width:36px;height:36px;border:0;background:none;border-radius:8px;color:var(--soft)}.ways button:disabled{opacity:.25}.ways svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.note{margin:0;color:var(--soft);font-size:14px}
+.code{background:var(--panel);border-radius:18px;margin:0 max(20px,3vw) 40px;padding:22px}.code .bar{justify-content:space-between;margin-bottom:12px}
+pre{margin:0;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,monospace;tab-size:2}
+@media(max-width:1180px){main{grid-template-columns:minmax(0,1fr) 340px}.screens{grid-template-columns:minmax(0,430px);justify-content:center}.screen:not([data-main]){display:none}}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}.stage{position:static}.screen{padding:16px;min-height:0}aside{padding:18px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Checkout studio</h1><p>Shape the checkout and watch the real one change. The order is a sample. <a href="./templates.html" style="color:inherit">Templates</a></p>
+<div class="set" id="tongue" role="group" aria-label="Main language"><button data-v="ar">العربية</button><button data-v="en">English</button></div></header>
+<main>
+  <section class="stage" aria-label="Preview">
+    <div class="bar"><h2>What happens</h2><div class="set" id="outcome" role="group" aria-label="What happens"><button data-v="choose">Choosing</button><button data-v="opening">Opening the page</button><button data-v="paid">Paid</button><button data-v="declined">Declined</button><button data-v="unknown">Not known yet</button><button data-v="refunded">Refunded</button></div></div>
+    <div class="screens" id="screens"><div class="screen" data-main><fr-checkout id="first"></fr-checkout></div><div class="screen"><fr-checkout id="second"></fr-checkout></div></div>
+  </section>
+  <aside aria-label="Settings">
+    <section><h2>Look</h2><div class="looks" id="looks" role="group" aria-label="Look"></div></section>
+    <section><h2>Ways to pay, laid out as</h2><div class="shapes" id="shapes" role="group" aria-label="Layout"><button class="shape" data-v="rows"><span class="rows"><b></b><b></b><b></b></span>Rows</button><button class="shape" data-v="tiles"><span class="tiles"><b></b><b></b><b></b><b></b></span>Tiles</button><button class="shape" data-v="wallet"><span class="wallet"><b></b><b></b><b></b></span>Wallet</button></div></section>
+    <section><h2>Details</h2>
+      <div class="line"><label for="accent">Colour of the ticket and button</label><input type="color" id="accent"></div>
+      <div class="line"><label for="radius">Corners</label><input type="range" id="radius" min="0" max="28"><output id="radius-out"></output></div>
+      <div class="line"><span id="density-l">Spacing</span><div class="set" id="density" role="group" aria-labelledby="density-l"><button data-v="compact">Tight</button><button data-v="regular">Even</button><button data-v="roomy">Wide</button></div></div>
+      <div class="line"><span id="motion-l">Movement</span><div class="set" id="motion" role="group" aria-labelledby="motion-l"><button data-v="full">Full</button><button data-v="calm">Calm</button><button data-v="none">None</button></div></div>
+      <div class="line"><span id="currency-l">Currency</span><div class="set" id="currency" role="group" aria-labelledby="currency-l"><button data-v="sign">Sign</button><button data-v="code">Letters</button></div></div>
+      <p class="note" id="contrast"></p></section>
+    <section><h2>The payment</h2>
+      <div class="line"><span id="card-l">The card is typed</span><div class="set" id="card" role="group" aria-labelledby="card-l"><button data-v="page">On their page</button><button data-v="here">Here</button></div></div>
+      <div class="line"><span id="only-l">Asks for</span><div class="set" id="only" role="group" aria-labelledby="only-l"><button data-v="all">Address, delivery</button><button data-v="payment">Only payment</button></div></div>
+      <p class="note">These two show in the settings below. <a href="./templates.html#card=here&amp;only=payment" style="color:inherit">See them at work</a> in the templates.</p></section>
+    <section><h2>Ways to pay</h2><ul class="ways" id="ways"></ul><p class="note">Only what your providers offer is ever shown. This list hides and orders it.</p></section>
+  </aside>
+</main>
+<section class="code" aria-label="Code"><div class="bar"><div class="set" id="kind" role="group" aria-label="Code for"><button data-v="config">Settings</button><button data-v="html">HTML</button><button data-v="react">React, Next.js</button><button data-v="vue">Vue</button><button data-v="angular">Angular</button><button data-v="svelte">Svelte</button><button data-v="css">CSS only</button></div><div class="set"><button id="copy">Copy</button><button id="fresh">Start again</button></div></div><pre id="out" tabindex="0"></pre></section>
+<script type="module" src="../dist/checkout.min.js"></script>
+<script type="module">
+import { contrast, createCheckout, presets, toCss, tokens } from '../dist/checkout.min.js';
+const $ = (id) => document.getElementById(id);
+const START = { language: 'ar', outcome: 'choose', kind: 'config', config: { layout: 'rows', theme: { preset: 'palm', accent: presets.palm.accent, radius: 14, density: 'regular', motion: 'full' }, methods: ['card', 'stc_pay', 'tabby', 'tamara', 'knet'], hide: ['knet'], split: { tabby: 4 } } };
+const NAMES = { card: 'Card', stc_pay: 'STC Pay', tabby: 'Tabby', tamara: 'Tamara', knet: 'KNET' };
+let state = structuredClone(START);
+try { const kept = JSON.parse(localStorage.getItem('fr-studio')); if (kept?.config?.theme) state = { ...structuredClone(START), ...kept }; } catch { /* a first visit, or no storage here */ }
+const keep = () => { try { localStorage.setItem('fr-studio', JSON.stringify(state)); } catch { /* nothing to keep it in */ } };
+
+// The real checkout, talking to a shop that lives in this page.
+const items = { en: [['Dallah coffee pot', 1, 28900], ['Finjan cups, set of six', 2, 6450]], ar: [['دلة قهوة', 1, 28900], ['فناجين، طقم من ستة', 2, 6450]] };
+function client(language, live) {
+  const answer = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  return createCheckout({ order: '4471', locale: language, waits: [0], leave() {}, fetch: async (url) => {
+    const { config } = state;
+    if (String(url).includes('/pay')) return answer({ status: 'open', next: { type: 'redirect', url: 'https://example.com' } });
+    const methods = config.methods.filter((id) => !config.hide.includes(id)).map((id) => ({ id, includes: id === 'card' ? ['mada', 'visa', 'mastercard', 'apple_pay'] : [], ...(config.split[id] > 1 ? { split: config.split[id] } : {}) }));
+    return answer({ order: { id: '4471', amount: 43800, currency: 'SAR', items: items[language].map(([name, quantity, unitAmount]) => ({ name, quantity, unitAmount })), shippingAmount: 2000, taxAmount: 5713 }, status: { paid: 'paid', declined: 'failed', unknown: 'unresolved', refunded: 'refunded' }[live.outcome] ?? 'open', declined: 'declined', methods, testMode: true });
+  } });
+}
+const views = [$('first'), $('second')];
+let running = 0;
+async function show(rebuild) {
+  const { config, language, outcome } = state;
+  const languages = [language, language === 'ar' ? 'en' : 'ar'];
+  const ground = tokens(config.theme)['--fr-ground'];
+  const mine = rebuild ? ++running : running;
+  await Promise.all(views.map(async (view, index) => {
+    view.setAttribute('locale', languages[index]); view.setAttribute('layout', config.layout); view.theme = config.theme;
+    view.parentElement.style.background = ground;
+    if (!rebuild) return;
+    const selected = view.checkout?.state.selected;
+    // It opens as the customer first sees it, and only then does something happen to it.
+    const live = { outcome: 'choose' };
+    const next = client(languages[index], live);
+    await next.load(); if (selected) next.select(selected);
+    if (mine !== running) return;
+    view.checkout = next;
+    if (outcome === 'choose') return;
+    await new Promise((done) => setTimeout(done, 60));
+    if (mine !== running) return;
+    if (outcome === 'opening') { await next.pay(); return; }
+    live.outcome = outcome; await next.load();
+  }));
+}
+const tidy = () => {
+  const { theme, layout, methods, hide, split } = state.config;
+  const { accent, ...rest } = theme;
+  const { card, only } = state.config;
+  return { layout, ...(card === 'here' ? { card } : {}), ...(only === 'payment' ? { only } : {}), theme: { ...rest, ...(accent === presets[theme.preset].accent ? {} : { accent }) }, methods, hide, split: Object.fromEntries(Object.entries(split).filter(([, parts]) => parts > 1)) };
+};
+const CODE = {
+  config: () => `// checkout.config.json, next to your server route: checkoutRoute(payments, { ...config, … })\n${JSON.stringify(tidy(), null, 2)}`,
+  html: () => `<script type="module" src="/bridrail-fintech-checkout.js"><\/script>\n\n<fr-checkout order="4471" locale="${state.language}"></fr-checkout>`,
+  react: () => `'use client';\nimport { Checkout } from 'bridrail-fintech-checkout/react';\n\nexport function Pay({ order }) {\n  return <Checkout order={order} locale="${state.language}" />;\n}`,
+  vue: () => `<script setup>\nimport 'bridrail-fintech-checkout';\ndefineProps(['order']);\n<\/script>\n\n<template>\n  <fr-checkout :order="order" locale="${state.language}" />\n</template>\n\n<!-- vite.config: vue({ template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith('fr-') } } }) -->`,
+  angular: () => `import { Component, CUSTOM_ELEMENTS_SCHEMA, input } from '@angular/core';\nimport 'bridrail-fintech-checkout';\n\n@Component({\n  selector: 'app-pay',\n  schemas: [CUSTOM_ELEMENTS_SCHEMA],\n  template: '<fr-checkout [attr.order]="order()" locale="${state.language}"></fr-checkout>',\n})\nexport class Pay { order = input.required<string>(); }`,
+  svelte: () => `<script>\n  import 'bridrail-fintech-checkout';\n  let { order } = $props();\n<\/script>\n\n<fr-checkout {order} locale="${state.language}"></fr-checkout>`,
+  css: () => toCss(state.config.theme),
+};
+const press = (group, value) => { for (const button of $(group).querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.v === value)); };
+const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+function draw(rebuild = false) {
+  const { config, language, outcome, kind } = state; const { theme } = config;
+  press('tongue', language); press('outcome', outcome); press('kind', kind); press('looks', theme.preset); press('shapes', config.layout); press('density', theme.density); press('motion', theme.motion); press('currency', theme.currency ?? 'sign'); press('card', config.card ?? 'page'); press('only', config.only ?? 'all');
+  $('accent').value = theme.accent; $('radius').value = theme.radius; $('radius-out').textContent = `${theme.radius} px`;
+  const made = tokens(theme); const ratio = contrast(made['--fr-accent'], made['--fr-on-accent']);
+  $('contrast').textContent = ratio >= 4.5 ? `The words on this colour are easy to read (${ratio.toFixed(1)} to 1).` : `The words on this colour are hard to read (${ratio.toFixed(1)} to 1). Aim for 4.5 or more.`;
+  $('out').textContent = CODE[kind]();
+  keep(); void show(rebuild);
+}
+$('looks').innerHTML = Object.entries(presets).map(([name, p]) => `<button class="look" data-v="${name}"><i style="background:${p.surface};--y:${p.accent};--x:${p.ink}"></i>${name[0].toUpperCase()}${name.slice(1)}</button>`).join('');
+function ways() {
+  const { methods, hide, split } = state.config;
+  $('ways').innerHTML = methods.map((id, at) => `<li><label><input type="checkbox" data-id="${id}" id="way-${id}" ${hide.includes(id) ? '' : 'checked'}>${NAMES[id]}</label>${['tabby', 'tamara'].includes(id) ? `<label style="flex:none">Parts<input type="number" id="parts-${id}" min="1" max="12" value="${split[id] ?? 1}" data-parts="${id}"></label>` : ''}<button data-up="${id}" aria-label="Move ${NAMES[id]} up" ${at === 0 ? 'disabled' : ''}>${icon('M6 14l6-6 6 6')}</button><button data-down="${id}" aria-label="Move ${NAMES[id]} down" ${at === methods.length - 1 ? 'disabled' : ''}>${icon('M6 10l6 6 6-6')}</button></li>`).join('');
+}
+const choose = (group, set, rebuild) => $(group).addEventListener('click', ({ target }) => { const button = target.closest('button'); if (!button?.dataset.v) return; set(button.dataset.v); draw(rebuild); });
+choose('tongue', (v) => { state.language = v; }, true); choose('outcome', (v) => { state.outcome = v; }, true); choose('kind', (v) => { state.kind = v; });
+choose('looks', (v) => { Object.assign(state.config.theme, { preset: v, accent: presets[v].accent }); }); choose('shapes', (v) => { state.config.layout = v; });
+choose('density', (v) => { state.config.theme.density = v; }); choose('motion', (v) => { state.config.theme.motion = v; }); choose('currency', (v) => { state.config.theme.currency = v; });
+choose('card', (v) => { state.config.card = v; }); choose('only', (v) => { state.config.only = v; });
+$('accent').addEventListener('input', ({ target }) => { state.config.theme.accent = target.value; draw(); });
+$('radius').addEventListener('input', ({ target }) => { state.config.theme.radius = Number(target.value); draw(); });
+$('ways').addEventListener('change', ({ target }) => {
+  const { hide, split } = state.config;
+  if (target.dataset.parts) split[target.dataset.parts] = Math.min(12, Math.max(1, Number(target.value) || 1));
+  else state.config.hide = target.checked ? hide.filter((id) => id !== target.dataset.id) : [...hide, target.dataset.id];
+  draw(true);
+});
+$('ways').addEventListener('click', ({ target }) => {
+  const button = target.closest('button'); if (!button) return;
+  const id = button.dataset.up ?? button.dataset.down; const list = state.config.methods; const at = list.indexOf(id); const to = at + (button.dataset.up ? -1 : 1);
+  list.splice(at, 1); list.splice(to, 0, id); ways();
+  const again = document.querySelector(`[data-${button.dataset.up ? 'up' : 'down'}="${id}"]`); (again.disabled ? document.querySelector(`[data-${button.dataset.up ? 'down' : 'up'}="${id}"]`) : again).focus();
+  draw(true);
+});
+$('copy').addEventListener('click', async ({ target }) => { let done = true; try { await navigator.clipboard.writeText($('out').textContent); } catch { done = false; getSelection().selectAllChildren($('out')); } target.textContent = done ? 'Copied' : 'Selected, copy it'; setTimeout(() => { target.textContent = 'Copy'; }, 1600); });
+$('fresh').addEventListener('click', () => { state = structuredClone(START); ways(); draw(true); });
+ways(); draw(true);
+</script>
+</body>
+</html>

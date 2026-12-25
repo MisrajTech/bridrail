@@ -1,0 +1,190 @@
+---
+title: Add a payment provider
+description: Your bank is missing? A connector is one object in one file. Write it, let the conformance suite attack it, and use it the same day.
+seoTitle: Write a payment gateway connector in one file | Bridrail
+status: Available
+sources: [docs/connectors.md, src/types.ts, src/connector.ts, src/testing/index.ts, src/scaffold.ts, src/client.ts]
+updated: 2026-12-24
+---
+If your bank or payment provider is not among the seventeen, you can add it yourself today. You write a connector: one object in one file of your own project. It turns a shared request into the provider's, and the provider's answer into the shared shape. Retries, failover, idempotency, validation and the protection of secrets stay in the library. When noon was added, it took one connector and one set of example answers, and nothing else in the library had to change.
+
+That leaves few places in which you can go wrong, and the conformance suite attacks each of them.
+
+## 1. Five questions before the first line
+
+Read the provider's documentation and write down the answers to these questions. The code is quick once you have them.
+
+- Does it take `150.00` or `15000`? How does it write KWD?
+- What are all of its statuses, and which one means that the money was taken?
+- What does the customer have to do: follow a link, post a form, load a script?
+- What does its webhook signature cover? Are the amount and your reference included?
+- What happens when the same request is sent twice?
+
+If the documentation does not answer something, ask the provider. Do not guess about money.
+
+## 2. Start from the scaffold
+
+```sh
+npx bridrail-fintech new-connector my-bank
+node --test my-bank.test.ts
+```
+
+This writes a complete connector for an invented API, in TypeScript, with its test. The test passes, so you can replace one part at a time and always know which change broke it. Running `.ts` files directly needs Node.js 22.18 or later.
+
+## 3. Read a whole one
+
+This connector talks to an invented bank that writes amounts as decimals. The second half of the file runs the conformance suite on it.
+
+```js file=connector.mjs run
+import { createHmac } from 'node:crypto';
+import { fromDecimal, hmacHex, obj, parseWebhookJson, rejectWebhook, sameSecret, str, toDecimal, webhookSecret } from 'bridrail-fintech/connector';
+import { conformanceCases } from 'bridrail-fintech/testing';
+
+const STATUS = { open: 'requires_action', review: 'processing', paid: 'succeeded', refused: 'failed', expired: 'expired' };
+
+async function call(context, path, json) {
+  const response = await context.http({
+    url: `https://${context.environment === 'production' ? 'api' : 'sandbox'}.dune-bank.example${path}`,
+    headers: { authorization: `Bearer ${context.credentials.secretKey}` },
+    mutation: json !== undefined, // a lost answer to a change becomes ambiguous_outcome
+    ...(json ? { json } : {}),
+  });
+  if (!response.ok) throw context.fail(response, str(response.body.message) ?? 'refused the request');
+  return response.body;
+}
+
+function toPayment(sale) {
+  const status = STATUS[sale.state] ?? 'unknown'; // a new status is never guessed at
+  return {
+    id: str(sale.id) ?? '', status, currency: sale.currency, reference: sale.order,
+    amount: fromDecimal(sale.total, sale.currency),
+    ...(status === 'succeeded' ? { transactionId: str(sale.id) } : {}),
+    ...(status === 'requires_action' ? { nextAction: { type: 'redirect', url: sale.page } } : {}),
+    ...(status === 'failed' ? { failure: { code: 'declined', message: str(sale.message) ?? 'The payment failed' } } : {}),
+    raw: sale,
+  };
+}
+
+const connector = {
+  id: 'dune-bank',
+  name: 'Dune Bank',
+  credentials: [
+    { name: 'secretKey', description: 'Secret key', required: true, primary: true },
+    { name: 'webhookSecret', description: 'Signs the webhooks' },
+  ],
+  capabilities: {
+    checkout: 'redirect', countries: ['SA', 'KW'], currencies: ['SAR', 'KWD'], paymentMethods: ['card'], partialRefund: true,
+    webhook: { verification: 'signature', registration: 'dashboard' },
+  },
+  requires: ['returnUrl'],
+  create: async (request, context) => toPayment(await call(context, '/sales', {
+    total: toDecimal(request.amount, request.currency), currency: request.currency, order: request.reference, back: request.returnUrl,
+  })),
+  retrieve: async (id, context) => toPayment(await call(context, `/sales/${encodeURIComponent(id)}`)),
+  async refund({ id, amount, currency }, context) {
+    const refund = await call(context, `/sales/${encodeURIComponent(id)}/refunds`, { total: toDecimal(amount, currency) });
+    return { id: str(refund.id) ?? '', status: refund.state === 'done' ? 'succeeded' : 'pending', amount, currency, raw: refund };
+  },
+  async verifyWebhook({ body, header }, context) {
+    const secret = webhookSecret(context.credentials.webhookSecret, 'webhookSecret');
+    if (!sameSecret(header('x-dune-signature'), hmacHex('sha256', secret, body))) rejectWebhook();
+    const event = parseWebhookJson(body);
+    return { id: str(event.id) ?? '', payment: toPayment(obj(event.sale)), raw: event };
+  },
+};
+
+// The provider's answers, copied from its documentation with every real id and key removed.
+const sale = (state) => ({ id: 's1', state, total: '15.000', currency: 'KWD', order: 'order-1022', page: 'https://pay.dune-bank.example/s1' });
+const sign = (secret, body) => ({ 'x-dune-signature': createHmac('sha256', secret).update(body).digest('hex') });
+
+const cases = conformanceCases({
+  connector,
+  credentials: { secretKey: 'test-secret-key', webhookSecret: 'test-webhook-secret' },
+  request: { amount: 15000, currency: 'KWD', reference: 'order-1022', returnUrl: 'https://shop.example/return' },
+  created: [{ json: sale('open') }],
+  retrieved: { succeeded: [{ json: sale('paid') }], failed: [{ json: sale('refused') }], unknown: [{ json: sale('a-new-status') }] },
+  refunded: [{ json: { id: 'r1', state: 'done' } }],
+  webhook: {
+    genuine({ webhookSecret: secret }) {
+      const body = JSON.stringify({ id: 'evt_1', sale: sale('paid') });
+      return { body, headers: sign(secret, body) };
+    },
+    type: 'payment.succeeded', secret: 'webhookSecret',
+    tampered: (body) => [body.replace('15.000', '1.000')],
+  },
+});
+
+for (const { name, run } of cases) {
+  await run(); // throws when the connector breaks the rule
+  console.log('ok', name);
+}
+```
+
+```text
+ok declares capabilities that match what it implements
+ok creates a payment the customer can act on
+ok reads a payment as succeeded
+ok reads a payment as failed
+ok reads a payment as unknown
+ok treats no answer to create as ambiguous and never tries another provider
+ok fails over when the provider was never reached
+ok reports refused credentials without printing them
+ok retries a status check, then reports the provider as unavailable
+ok refunds a paid payment in full
+ok never repeats a refund that may have happened
+ok refuses to refund more than was paid
+ok accepts a genuine webhook
+ok refuses a webhook that is tampered with, unsigned or signed with another key
+ok does not take your reference from an unsigned part of the webhook
+ok refuses to verify a webhook without its secret
+```
+
+If `run` throws, the message says which rule is broken.
+
+## 4. The lines that protect money
+
+**`mutation: true`** on `context.http` marks a request that changes something. If the answer is lost, the library reports `ambiguous_outcome` and never sends it to another provider. Without this flag, a lost answer looks harmless, and the payment is sent again. This is the most important line in a connector.
+
+**`unknown` for every status that you do not know.** Providers add statuses without telling you. A new one must not become `succeeded` or `failed`.
+
+**`toDecimal` and `fromDecimal`** convert on the digits. Do not divide by 100, which is wrong for dinars and not exact for the others.
+
+**`context.fail`** makes the error and removes your secrets from its text. Use `{ code: 'ambiguous_outcome' }` when the provider accepted a change but did not say what came of it, for example a refund without an id.
+
+**The webhook secret** comes from `webhookSecret()`, which refuses an empty one. Compare with `sameSecret()`, in constant time. If the signature leaves out the amount or the reference, call `retrieve` before you return the payment. The suite tries a webhook with a changed reference and fails if you believe it.
+
+**`idempotent`** in the capabilities lists operations that the library may repeat after a lost answer. Add one only if the provider documents that it ignores a repeated key. A wrong entry here charges people twice.
+
+Send every request through `context.http`. `simulate` runs your `create` with a transport that goes nowhere, and a request that you send with your own `fetch` would really leave.
+
+## 5. Describe what it can do
+
+`capabilities` is what the router reads. Claim only what the code does. A currency that you list by mistake sends real customers to an error.
+
+| Field | Meaning |
+| --- | --- |
+| `requires` | Request fields that the provider insists on. `'customer.email\|customer.phone'` means either |
+| `checkRequest` | Returns a reason to refuse a request, such as a reference that is too long |
+| `checkCredentials` | Returns a reason to refuse the keys, such as a test key in production |
+| `needsCapture` | The customer's approval only reserves the money |
+| `offersOnly` | Methods to which the payment page can be limited |
+
+Leave out the operations that the provider does not have. The library then answers `unsupported_operation` by itself.
+
+## 6. Use it
+
+```js
+import duneBank from './dune-bank.mjs';
+
+const payments = new Payments({
+  provider: 'dune-bank',
+  connectors: [duneBank],
+  credentials: { secretKey: process.env.DUNE_BANK_SECRET_KEY },
+});
+```
+
+Everything else works as with a built-in provider: routing, `simulate`, webhooks and the gateway started from code. A connector with the id of a built-in one replaces it, which is useful when you have to correct something before a new version comes out.
+
+## 7. From prepared answers to real ones
+
+The suite proves that your connector behaves well if the provider answers like your prepared answers. It cannot prove that the provider does. Follow the eight steps for a [provider's sandbox](/docs/testing), and copy the real answers into your fixtures afterwards, without ids and keys. That run puts a date and a payment id beside its name, and the next developer who needs this bank will be glad that you wrote it down.

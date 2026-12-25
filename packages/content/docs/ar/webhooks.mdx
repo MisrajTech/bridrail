@@ -1,0 +1,141 @@
+---
+title: إشعارات Webhook
+description: يخبرك الإشعار بأن عملية دفع تغيّرت. تحقق منه على البايتات الأصلية، وعالج كل حدث مرة واحدة، وقارنه بالطلب قبل التسليم.
+seoTitle: التحقق من إشعارات webhook للمدفوعات | Bridrail
+status: Available
+sources: [docs/webhooks.md, src/client.ts, src/web.ts, src/connectors/mock.ts, docs/providers.md, packages/checkout/README.md, docs/verification.md]
+updated: 2026-12-24
+---
+دفع العميل، وأغلق جهازه، ولم يرَ صفحة الشكر عندك. كيف تعرف أنه دفع؟ بإشعار <bdi>webhook</bdi>: طلب يرسله المزوّد إلى خادمك عندما تتغير عملية دفع. تتحقق `payments.webhooks.handle` من أن الإشعار صحيح، وتحوّله إلى الشكل الموحّد، ثم تشغّل دالتك مرة واحدة لكل حدث. وقد تصل عدة أحداث عن عملية واحدة، فاجعل دالتك آمنة إذا عملت مرتين للعملية نفسها.
+
+```js file=webhook.mjs run
+import { Payments, isPaid, isPaymentError } from 'bridrail-fintech';
+import { signMockWebhook } from 'bridrail-fintech/testing';
+
+const payments = new Payments({ provider: 'mock' });
+const orders = new Map([['order-1011', { amount: 15000, currency: 'SAR', paid: false }]]);
+const { id: paymentId } = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1011', idempotencyKey: 'order-1011/try-1' });
+
+async function receive(body, headers) {
+  return payments.webhooks.handle({ provider: 'mock', body, headers }, (event) => {
+    const order = orders.get(event.payment?.reference);
+    if (order && event.type === 'payment.succeeded' && isPaid(event.payment, order)) order.paid = true;
+    console.log('handled', event.type);
+  });
+}
+
+// What the provider would send: a body, and a signature over exactly these bytes.
+const body = JSON.stringify({ id: 'evt_1', paymentId });
+const headers = signMockWebhook(body);
+
+console.log('duplicate:', (await receive(body, headers)).duplicate);
+console.log('duplicate:', (await receive(body, headers)).duplicate);
+console.log('paid:', orders.get('order-1011').paid);
+
+try {
+  await receive(body.replace('evt_1', 'evt_2'), headers); // one changed byte
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code);
+}
+```
+
+```text
+handled payment.succeeded
+duplicate: false
+duplicate: true
+paid: true
+invalid_webhook
+```
+
+عرفت الحزمة أن التسليم الثاني مكرر، فلم تعمل دالتك من جديد. أما النص الذي تغيّر فلم يعد يطابق توقيعه، فرُفض.
+
+## دالتان جاهزتان للفحص
+
+في `bridrail-fintech/web` دالتان تقرآن النص الأصلي، وتتحققان منه، وتشغّلان دالتك، وتختاران الجواب الصحيح.
+
+| الإطار | الدالة |
+| --- | --- |
+| <bdi>Next.js</bdi> و<bdi>Hono</bdi> و<bdi>SvelteKit</bdi> و<bdi>Remix</bdi> و<bdi>Astro</bdi> | `webhookRoute` |
+| <bdi>Express</bdi> و<bdi>NestJS</bdi> و<bdi>Fastify</bdi> و<bdi>Koa</bdi> و`node:http` | `webhookHandler` |
+
+```ts
+// app/api/webhooks/[provider]/route.ts
+import { webhookRoute } from 'bridrail-fintech/web';
+import { payments, settleOrder } from '@/lib/payments';
+
+export const POST = webhookRoute(payments, async (event) => {
+  if (event.type === 'payment.succeeded' && event.payment) await settleOrder(event.payment);
+});
+```
+
+يُؤخذ اسم المزوّد من آخر جزء في العنوان، مثل `/api/webhooks/tap`. ويبني دليل [استقبل إشعارات <bdi>webhook</bdi>](/guides/handle-webhooks) مسارًا كاملًا ويختبره.
+
+## خمس قواعد لا استثناء فيها
+
+1. **تحقق على البايتات الأصلية.** يغطي التوقيع نص الطلب كما وصل تمامًا. إذا حوّله محلل إلى كائن ثم أعدته أنت نصًا، لم يعد التوقيع مطابقًا. في <bdi>Express</bdi> ضع مسار الإشعارات قبل `express.json()`، أو استخدم عليه `express.raw({ type: '*/*' })`. وفي <bdi>NestJS</bdi> أنشئ التطبيق مع `rawBody: true`.
+2. **مرّر العنوان أيضًا.** تضع <bdi>Paymob</bdi> توقيعها في معاملات العنوان.
+3. **أعطِ كل مزوّد عنوانًا خاصًا به.** إذا ضبطت عدة مزوّدين، فيجب أن تعرف `handle` مصدر الإشعار.
+4. **لا تجب بـ <bdi>2xx</bdi> إلا بعد أن تحفظ عملك.** أي جواب آخر يجعل المزوّد يرسل الإشعار من جديد. الدالتان تفعلان ذلك: إذا رمت دالتك خطأ أجابتا 500.
+5. **قارن قبل أن تسلّم.** ابحث عن الطلب بـ `event.payment.reference`، ثم افحص `isPaid(event.payment, order)`.
+
+## ما معنى «مرة واحدة» هنا
+
+تتذكر `handle` معرّف كل حدث 24 ساعة، في المخزن نفسه الذي يحفظ مفاتيح منع التكرار. وهذا المخزن هو الذاكرة ما لم تحدد غيرها. وإذا كان تطبيقك يعمل على أكثر من خادم، فمرّر [مخزنًا](/docs/idempotency) مشتركًا، وإلا فقد يعالج خادمان الحدث نفسه.
+
+أمام دالتك خمس دقائق. بعدها قد يبدأ تسليم آخر والأول ما زال يعمل، فضع الأعمال الطويلة في طابور مهام. وإذا رمت دالتك خطأ، نُسي الحدث وحصل التسليم التالي على محاولة جديدة.
+
+وقد تصل الإشعارات متأخرة وبغير ترتيب. اجعل تسجيل الطلب على أنه مدفوع آمنًا إذا تكرر، ولا تدع `payment.pending` متأخرًا يعيد طلبًا مدفوعًا إلى الوراء.
+
+تنتهي هذه الذاكرة بعد 24 ساعة، ومعظم المزوّدين لا يوقّعون الوقت. فإذا أُرسل الإشعار الصحيح نفسه بعد يوم، عملت دالتك من جديد. لا يضر ذلك إذا كان تسجيل الطلب على أنه مدفوع آمنًا عند التكرار، ويكلّفك مالًا إذا لم يكن.
+
+<Warning>
+لا تنتقل إلى الإنتاج دون المهمة التي تسأل عن الطلبات المفتوحة. قد يضيع إشعار، وعندئذ تكون هذه المهمة هي التي تجد العملية. وهي جاهزة في [طابق عمليات الدفع](/guides/reconcile). أما الإشعار الذي يصل دون معرّف فتعرفه الحزمة من محتواه، فلا يُحسب إشعاران مختلفان إشعارًا واحدًا.
+</Warning>
+
+وإن أردت التحقق وحده، فإن `payments.webhooks.verify(input)` تعيد الحدث ولا تتذكر شيئًا.
+
+## إلى أين يرسلها المزوّد
+
+بعض المزوّدين يأخذون العنوان مع كل عملية. اضبط `webhookUrl` في الطلب، أو `PAYMENT_WEBHOOK_URL` لكل الطلبات. وإذا كان في العنوان `{provider}`، وُضع مكانه اسم المزوّد بعد اختياره:
+
+```sh
+PAYMENT_WEBHOOK_URL='https://shop.example/webhooks/{provider}'
+```
+
+أما الآخرون فالعنوان عندهم في لوحة التحكم، وتدخله هناك بنفسك.
+
+| أين يُضبط العنوان | المزوّدون |
+| --- | --- |
+| مع كل عملية | <bdi>Tap</bdi>، <bdi>PayTabs</bdi>، <bdi>ClickPay</bdi>، <bdi>MyFatoorah</bdi>، <bdi>Paymob</bdi>، <bdi>Geidea</bdi> |
+| في لوحة تحكم المزوّد | <bdi>Moyasar</bdi>، <bdi>HyperPay</bdi>، <bdi>Checkout.com</bdi>، <bdi>iyzico</bdi>، <bdi>Thawani</bdi>، <bdi>Amazon Payment Services</bdi>، <bdi>noon</bdi>، <bdi>Tabby</bdi>، <bdi>Tamara</bdi>، مصرف الراجحي، <bdi>Paylink</bdi> |
+
+## كيف يثبت كل مزوّد صحة إشعاره
+
+| المزوّد | الدليل |
+| --- | --- |
+| <bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>Checkout.com</bdi> و<bdi>Thawani</bdi> | توقيع على النص كله |
+| <bdi>Amazon Payment Services</bdi> | توقيع على كل الحقول |
+| <bdi>HyperPay</bdi> | النص مشفّر بمفتاح لا يعرفه غيركما |
+| <bdi>Tap</bdi> و<bdi>Paymob</bdi> و<bdi>MyFatoorah</bdi> و<bdi>iyzico</bdi> و<bdi>noon</bdi> و<bdi>Geidea</bdi> | توقيع على بعض الحقول، ثم تُقرأ العملية من المزوّد |
+| <bdi>Moyasar</bdi> و<bdi>Tabby</bdi> و<bdi>Tamara</bdi> ومصرف الراجحي و<bdi>Paylink</bdi> | سرّ مشترك، ثم تُقرأ العملية من المزوّد |
+
+السطران الأخيران يوقفان هجومًا هادئًا: من دفع طلبًا واحدًا قد يعيد إرسال القيم الموقّعة نفسها ومعها رقم طلب آخر. وإذا لم يشمل التوقيع المرجع أو المبلغ، لمرّ ذلك. لهذا لا تصدّق الوصلة هذين الحقلين، وتسأل المزوّد عنهما.
+
+وقد كشف ذلك اختبار يغيّر جزءًا عشوائيًا من إشعار صحيح في كل مرة، ثم يسأل هل مرّ شيء. فتبيّن أن <bdi>Tap</bdi> و<bdi>Paymob</bdi> لا توقّعان رقم طلبك. ومنذ ذلك اليوم تُمتحن كل وصلة بمرجع مغيّر، ووصلتك أيضًا إذا [كتبت واحدة](/guides/write-a-connector).
+
+تكلّف هذه القراءة طلبًا إلى المزوّد مع كل إشعار. وإذا فشل ذلك الطلب، أُجيب عن الإشعار بخطأ فيُرسل من جديد.
+
+## الأسرار
+
+يوقّع معظم المزوّدين بسرّ خاص بالإشعارات، تضبطه ضمن بيانات الدخول، مثل `MOYASAR_WEBHOOK_SECRET`. أما <bdi>Tap</bdi> و<bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>iyzico</bdi> و<bdi>Geidea</bdi> و<bdi>Amazon Payment Services</bdi> فيوقّعون بقيمة ضبطتها من قبل، فلا يحتاجون إلى شيء إضافي. واسم السرّ عند <bdi>Tamara</bdi> هو `notificationToken`. وإذا كان السرّ مطلوبًا وغير موجود، توقف التحقق بالخطأ `configuration_error`. لا يعمل التحقق أبدًا بسرّ فارغ.
+
+## عند حدوث مشكلة
+
+| ما تراه | السبب المرجّح |
+| --- | --- |
+| 401 و`invalid_webhook` | تغيّر النص في الطريق، أو السرّ خطأ |
+| 500 و`body_already_parsed` | عمل محلل <bdi>JSON</bdi> قبل الدالة |
+| 409 و`idempotency_in_progress` | الحدث نفسه يُعالج في هذه اللحظة |
+| `invalid_request` يطلب `provider` | ضبطت عدة مزوّدين والعنوان لا يسمّي أحدهم |
+| أحداث من نوع `other` | إشعار صحيح لا يخص عملية دفع. تجيب الدالتان 200، ولا تفعل أنت شيئًا |

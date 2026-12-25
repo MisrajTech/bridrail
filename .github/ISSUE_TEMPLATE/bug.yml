@@ -1,0 +1,68 @@
+name: Bug
+description: Something does not do what the documentation says.
+labels: ["type: bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **A security weakness does not belong here.** Report it in private, as SECURITY.md says.
+        **A payment that is stuck** is for your provider. Nobody here can see it.
+        You may write in English or Arabic.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - SDK (bridrail-fintech)
+        - Checkout (bridrail-fintech-checkout)
+        - MCP server
+        - Skills
+        - Website or playground
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`npx bridrail-fintech --version` prints it. Add your Node.js version."
+      placeholder: 0.2.1, Node.js 22.18
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider, and sandbox or production
+      description: Write "mock" or "none" if no provider is involved.
+      placeholder: moyasar, sandbox
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: The smallest file that shows it
+      description: Use the offline mock provider or prepared answers if you can, so that others can run it.
+      render: js
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: The error as JSON
+      description: "`JSON.stringify(error)` has the code, the outcome and the next step, and leaves out your keys."
+      render: json
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no key, card number or customer detail in this report. I looked through `payment.raw` if I pasted it.
+          required: true
+        - label: This is not a security weakness.
+          required: true

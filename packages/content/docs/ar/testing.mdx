@@ -1,0 +1,166 @@
+---
+title: الاختبار
+description: اختبر الرفض والجواب الضائع والإشعارات والاسترداد على جهازك، دون حساب. ثم نفّذ عملية في بيئة الاختبار عند مزوّدك.
+seoTitle: اختبار الدفع الإلكتروني دون حساب أو شبكة | Bridrail
+status: Available
+sources: [src/connectors/mock.ts, src/testing/index.ts, src/testing/simulator.ts, src/client.ts, docs/verification.md, scripts/sandbox.mjs]
+updated: 2026-12-24
+---
+تستطيع أن تختبر على جهازك كل ما قد يفسد في عملية دفع تقريبًا، دون حساب. يعطيك المزوّد المدمج `mock` النتيجة التي تطلبها: اكتب مثلًا مبلغًا ينتهي بالرقم `92` فيضيع الجواب. ويضيف مزوّدو التدريب صفحة دفع وإشعارات. أما الخطوة الأخيرة فعند المزوّد الحقيقي. لم تُسجَّل بعد عملية لأي وصلة في بيئة اختبار مزوّدها، فقد تكون عمليتك الأولى، وهي التي تثبت أن حسابك يعمل.
+
+| الخطوة | ما تبيّنه | الشبكة |
+| --- | --- | --- |
+| المزوّد `mock` | أن الكود يتعامل مع كل نتيجة | لا شيء |
+| `simulate` | ما الذي سيُرسل وإلى من | لا شيء |
+| مزوّدو التدريب | المسار كاملًا، بصفحة وإشعارات | جهازك |
+| بيئة اختبار المزوّد | أن المزوّد يقبل الطلب | المزوّد |
+
+## آخر رقمين يحددان النتيجة
+
+آخر رقمين في المبلغ يختاران النتيجة.
+
+```js file=outcomes.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock', sleep: async () => {} });
+
+for (const amount of [15000, 15001, 15002, 15003, 15091, 15092]) {
+  try {
+    const { id } = await payments.create({ amount, currency: 'SAR', reference: `test-${amount}`, idempotencyKey: `test-${amount}/try-1` });
+    const { status, failure } = await payments.retrieve(id);
+    console.log(amount, status, failure?.reason ?? '');
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(amount, error.code, error.outcome);
+  }
+}
+```
+
+```text
+15000 succeeded
+15001 failed refused
+15002 processing
+15003 expired
+15091 provider_unavailable not_processed
+15092 ambiguous_outcome unknown
+```
+
+ينهي العميل في `mock` الدفع دائمًا قبل أن تسأل، فلا يعيد `retrieve` الحالة `requires_action` أبدًا. والعملية كلها محفوظة داخل معرّفها، فلا تضيع عند إعادة التشغيل. وللسبب نفسه لا يتذكر هذا المزوّد ما رُدّ من مبالغ. وهو يرفض العمل في الإنتاج.
+
+وتوقّع `signMockWebhook` من `bridrail-fintech/testing` نص إشعار، فتستطيع أن تستدعي مسارك بنفسك. المثال في [إشعارات <bdi>webhook</bdi>](/docs/webhooks).
+
+## اعرف الطلب دون أن ترسله
+
+يشغّل `simulate` الوصلة الحقيقية حتى لحظة الإرسال. يتحقق من الطلب، ويختار المزوّد، ويقدّر الرسوم من النسب التي أدخلتها، ويعرض الطلب. ولا يتصل بأحد.
+
+```js file=simulate.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' } });
+
+const simulation = await payments.simulate({
+  amount: 15000, currency: 'SAR', reference: 'order-1013', returnUrl: 'https://shop.example/return',
+});
+console.log(simulation.accepted, simulation.provider, simulation.checkout);
+console.log(simulation.wouldSend.method, simulation.wouldSend.url);
+console.log(simulation.ifNoAnswer);
+
+const refused = await payments.simulate({ amount: 15000, currency: 'EGP', reference: 'order-1014' });
+console.log(refused.accepted, refused.problem.code, refused.problem.message);
+```
+
+```text
+true moyasar redirect
+POST https://api.moyasar.com/v1/invoices
+The call fails with ambiguous_outcome. No other provider is tried.
+false unsupported_operation moyasar does not take EGP
+```
+
+يقول لك `ifNoAnswer` مسبقًا ما سيحدث إذا لم يجب هذا المزوّد. اقرأه مع كل مزوّد تضيفه. مع <bdi>Paylink</bdi> لا يعرض `wouldSend` إلا طلب تسجيل الدخول الذي يسبق العملية، وطلب مصرف الراجحي مشفّر، فلا تستطيع قراءة العملية مع أي منهما. ولا يحتوي `wouldSend` على الترويسات، فلا مفاتيح فيه، لكن قد تكون فيه بيانات عميل.
+
+## اختبر الأعطال التي لا تظهر في بيئة الاختبار
+
+تحل `fakeFetch` محل الشبكة في الاختبار. تعطي الأجوبة التي أعددتها بالترتيب وتسجّل ما أُرسل. وتغطي أخطاؤها `refused` و`timeout` و`reset` حالات نادرًا ما تراها في بيئة اختبار المزوّد.
+
+```js
+import { Payments } from 'bridrail-fintech';
+import { fakeFetch } from 'bridrail-fintech/testing';
+
+const fetch = fakeFetch({ error: 'timeout' });
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' }, fetch });
+```
+
+في دليل [اختبر التحويل عند العطل](/guides/safe-failover) اختباران كاملان يستخدمانها.
+
+## اثنا عشر مزوّدًا للتدريب على جهازك
+
+أمر واحد يشغّل نسخ تدريب من <bdi>Moyasar</bdi> و<bdi>Tap</bdi> و<bdi>HyperPay</bdi> و<bdi>Checkout.com</bdi> و<bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>Paylink</bdi> و<bdi>MyFatoorah</bdi> و<bdi>Paymob</bdi> و<bdi>Thawani</bdi> و<bdi>Tabby</bdi> و<bdi>Tamara</bdi>، ومعها صفحات دفع وإشعارات ولوحة تحكم:
+
+```sh
+npx bridrail-fintech sandbox --shop http://localhost:3000
+```
+
+يتخاطب متجرك معها كما يتخاطب مع الحقيقية. وفي صفحة الدفع تكتب بطاقة تجريبية، وأرقامها الأخيرة تحدّد ما يفعله البنك:
+
+| البطاقة | ما يحدث |
+| --- | --- |
+| `4000 0000 0001 0000` | مقبولة |
+| `4000 0000 0001 0030` | يسأل البنك أولًا، كما في <bdi>3-D Secure</bdi> |
+| `4000 0000 0001 0051` | الرصيد لا يكفي |
+| `4000 0000 0001 0090` | قيد المعالجة مدة، ثم مدفوعة |
+| `4000 0000 0001 0041` | يغلق العميل الصفحة |
+
+وتجعل الخيارات `--copies` و`--shuffle` و`--forge` و`--webhook-delay` الإشعارات تتصرف بسوء عمدًا. وفي الاختبارات شغّل المزوّدين أنفسهم من الكود:
+
+```js file=practice.mjs run
+import { Payments } from 'bridrail-fintech';
+import { startSimulator } from 'bridrail-fintech/testing';
+
+const simulator = await startSimulator(); // a free port on this computer
+const payments = new Payments({ provider: 'tap', credentials: { secretKey: 'sk_test_practice' }, fetch: simulator.fetch });
+
+const { id, nextAction } = await payments.create({
+  amount: 15000, currency: 'SAR', reference: 'order-1015', returnUrl: 'https://shop.example/return',
+  customer: { firstName: 'Noura', email: 'noura@example.com' },
+});
+console.log('before:', (await payments.retrieve(id)).status);
+
+// A person would open nextAction.url and press a button. This presses "declined".
+await fetch(nextAction.url, { method: 'POST', body: new URLSearchParams({ do: 'declined' }), redirect: 'manual' });
+const { status, failure } = await payments.retrieve(id);
+console.log('after:', status, failure.reason);
+
+await simulator.close();
+```
+
+```text
+before: requires_action
+after: failed insufficient_funds
+```
+
+وإذا أردت تجربة متجر يعمل، فاستخدم الأمر أعلاه، وأعطِ المتجر `simulatorFetch('http://127.0.0.1:4700')` في الخيار `fetch`. واجعل تفعيله بمتغير لا يوجد في الإنتاج أبدًا.
+
+التدريب يثبت أن الكود عندك صحيح. ولا يستطيع أن يثبت أن المزوّد يوافقه، لأن الطرفين هنا كُتبا من التوثيق نفسه. لهذا بقيت خطوة واحدة.
+
+## بيئة اختبار المزوّد في ثماني خطوات
+
+نفّذ هذا مع كل مزوّد قبل أن تأخذ عبره مالًا حقيقيًا.
+
+1. اضبط مفاتيح الاختبار، وأبقِ `PAYMENT_ENVIRONMENT` على `sandbox`.
+2. أنشئ عملية من تطبيقك أنت، وادفعها ببطاقة من بطاقات الاختبار التي يوفرها المزوّد.
+3. تأكد أن `retrieve` يعطي `succeeded` وأن `isPaid` صحيحة. هذا يقارن الحالة والمبلغ والعملة.
+4. تأكد أن المرجع `reference` رجع كما أرسلته.
+5. استقبل الإشعار على عنوان يستطيع المزوّد الوصول إليه، مثل نفق إلى جهازك.
+6. ادفع ببطاقة تُرفض، وانظر إلى ما يراه العميل.
+7. ردّ جزءًا من المبلغ، ثم الباقي.
+8. إذا كنت تتعامل بـ <bdi>KWD</bdi> أو <bdi>BHD</bdi> أو <bdi>OMR</bdi> أو <bdi>JOD</bdi> أو <bdi>IQD</bdi> أو <bdi>TND</bdi> أو <bdi>LYD</bdi>، فأعد الخطوتين 2 و3 بتلك العملة. الخانات الثلاث هي الموضع الذي تخطئ فيه التحويلات.
+
+اكتب التاريخ وأجوبة المزوّد، دون مفاتيح. لهذه الملاحظة قيمة أكبر مما تبدو: إذا شاركتها مع المشروع صارت أول دليل مسجّل لتلك الوصلة. ونجاح التجربة مع مزوّد لا يقول شيئًا عن غيره.
+
+## خمس عادات لاختباراتك
+
+- أنشئ الكائن داخل الاختبار، حتى لا ينتقل إليه مفتاح أو مزوّد موقوف من اختبار سابق.
+- مرّر `sleep: async () => {}` لتتخطى الانتظار بين المحاولات.
+- مرّر `now` لتحرّك الساعة، مثلًا إلى ما بعد انتهاء توقف قاطع الدائرة.
+- ابدأ باختبار النتيجة المجهولة. هي التي تكلّف مالًا، وإحداثها سهل: مبلغ ينتهي بالرقم `92`.
+- لوصلة كتبتها بنفسك شغّل [اختبارات التوافق](/guides/write-a-connector).

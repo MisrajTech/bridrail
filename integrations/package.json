@@ -1,0 +1,10 @@
+{
+  "name": "@bridrail/integrations",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node testing/sync.mjs",
+    "test": "node testing/sync.mjs --check && node testing/data.test.mjs && node testing/run.mjs -- php shared/php/tests/run.php && node --test --test-force-exit \"generic/tests/*.test.mjs\"",
+    "test:live": "node woocommerce/tests/live.test.mjs && node opencart/tests/live.test.mjs && node erpnext/tests/live.test.mjs"
+  }
+}

@@ -1,0 +1,157 @@
+---
+title: دع مساعدًا ذكيًا يستقبل المدفوعات
+description: اربط مساعدًا ذكيًا بمتجرك، وضع له حدًا للإنفاق، ووافق بنفسك على المبالغ الأكبر. خطوة بخطوة، مع مزوّد وهمي.
+seoTitle: ربط وكيل ذكاء اصطناعي بالمدفوعات عبر MCP | Bridrail
+status: Available
+sources: [docs/agents.md, src/mcp.ts, src/cli.ts, src/policy.ts, src/engine.ts, src/gateway/server.ts]
+updated: 2026-12-25
+---
+في هذا الدليل تدع مساعدًا ذكيًا يستقبل المدفوعات لمتجر، وتحدّد أنت كم يجوز له أن ينفق. تربطه أولًا بأدوات تبحث عن المزوّدين وتحاكي عمليات الدفع فقط. ثم تضع له حدًا لكل عملية ولكل يوم، وتسمّي شخصًا يوافق على المبالغ الأكبر. وفي النهاية تحاول أن تقنعه بتجاوز الحد، وتراه يُرفض. كل ما هنا يعمل مع مزوّد وهمي، فلا ينتقل مال.
+
+وإن أردت مساعدًا يبني لك صفحة الدفع، فاتبع [ابنِ صفحة الدفع بالمحادثة](/docs/mcp-builder).
+
+## 1. اربطه دون أي سلطة على المال
+
+أضف خادم <bdi>MCP</bdi> إلى إعدادات الوكيل. يختلف مكانها من وكيل إلى آخر، والمحتوى واحد:
+
+```json
+{
+  "mcpServers": {
+    "payments": {
+      "command": "/path/to/project/node_modules/.bin/bridrail-fintech",
+      "args": ["mcp"],
+      "env": { "PAYMENT_PROVIDER": "mock" }
+    }
+  }
+}
+```
+
+ضع في المسار مجلد المشروع الذي [ثبّتّ فيه الحزمة](/docs/installation). واكتب المسار الكامل بدل `npx bridrail-fintech`: الوكيل الذي يبدأ من مجلد آخر سيجعل `npx` ينزّل أحدث إصدار من <bdi>npm</bdi> بدل أن يشغّل نسختك.
+
+<Warning>
+أبقِ `PAYMENT_PROVIDER` هنا على `mock`، ولا تضع أي مفتاح مزوّد في هذه الإعدادات. الأدوات لا تستطيع نقل المال، لكن وكيلًا عنده سطر أوامر في المشروع نفسه يستطيع أن يشغّل أوامر أخرى من الحزمة بمفاتيحك، ولن توقفه أي سياسة. وإذا أردت المحاكاة مع مزوّد حقيقي، فاستخدم البوابة من الخطوة 3، وأعطِ الوكيل إذنًا فيه `"allow": ["discover", "simulate"]`. عندئذ تبقى المفاتيح على البوابة.
+</Warning>
+
+## 2. اعرف ما يراه
+
+يشغّل هذا الملف الخادم نفسه ويسأله كما يسأله وكيل. احفظه باسم `list-tools.mjs` في المشروع وشغّل `node list-tools.mjs`:
+
+```js file=list-tools.mjs run
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+// The same server that an agent's settings start with `bridrail-fintech mcp`.
+const cli = fileURLToPath(new URL('dist/cli.js', import.meta.resolve('bridrail-fintech/package.json')));
+const server = spawn(process.execPath, [cli, 'mcp'], { env: { PATH: process.env.PATH, PAYMENT_PROVIDER: 'mock' }, stdio: ['pipe', 'pipe', 'ignore'] });
+const answers = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+const ask = async (message) => {
+  server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, ...message })}\n`);
+  return JSON.parse((await answers.next()).value).result;
+};
+
+await ask({ method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'check', version: '1' } } });
+const { tools } = await ask({ method: 'tools/list' });
+console.log(tools.map(({ name }) => name).join('\n'));
+
+const { structuredContent } = await ask({
+  method: 'tools/call',
+  params: { name: 'simulate_payment', arguments: { amount: 15000, currency: 'SAR', reference: 'order-1021' } },
+});
+console.log(structuredContent.accepted, structuredContent.policy.decision);
+server.stdin.end();
+```
+
+```text
+list_providers
+describe_provider
+check_configuration
+simulate_payment
+true denied
+```
+
+هناك أربع أدوات، ولا تتصل أي منها بمزوّد. قُبلت المحاكاة، والقرار `denied`: العملية صالحة، لكن لا يحق لهذا المستدعي أن ينفّذها.
+
+أعطِ الوكيل الآن مهمة مثل: «اعرف كيف يستطيع عميل في السعودية أن يدفع 150 ريالًا ببطاقة مدى، وحاكِ العملية». لن يحتاج إلى توثيق، فكل أداة تجيب بأسماء الحقول الناقصة.
+
+## 3. ضع الحدود
+
+نفّذ ما بقي على الجهاز الذي سيشغّل البوابة، لا على الجهاز الذي يعمل عليه الوكيل. أنشئ مفتاحًا للوكيل، وزوج مفاتيح للشخص الذي يوافق:
+
+```sh
+npx bridrail-fintech grant-key
+npx bridrail-fintech approval-key approver.pem
+```
+
+يطبع الأمر الأول مفتاح الوكيل، وتراه مرة واحدة فقط، ومعه بصمته. ويكتب الثاني المفتاح الخاص في ملف ويطبع المفتاح العام. يبقى `approver.pem` عند ذلك الشخص، على جهاز لا يستخدمه أي وكيل.
+
+ضع القيمتين في `policy.json`:
+
+```json
+{
+  "grants": [{
+    "id": "shop-assistant",
+    "keyHash": "the hash from grant-key",
+    "allow": ["discover", "simulate", "get_payment", "find_payment", "create_payment"],
+    "referencePrefix": "assistant-",
+    "limits": { "SAR": { "perTransaction": 50000, "perDay": 200000, "countPerDay": 20 } },
+    "approvalAbove": { "SAR": 20000 },
+    "expiresAt": "2027-03-31T00:00:00Z"
+  }],
+  "approvers": [{ "name": "amal", "publicKey": "the public key from approval-key" }]
+}
+```
+
+يستطيع هذا الوكيل أن ينشئ عمليات حتى 500.00 ريال للعملية، وحتى 2,000.00 ريال و20 عملية في اليوم، ويحتاج إلى شخص فوق 200.00 ريال. ولا يرى إلا العمليات التي يبدأ مرجعها بـ `assistant-`.
+
+<Warning>
+لا تضف `refund_payment` إلى القائمة الآن. لا يستطيع وكيل أن يردّ أكثر مما دُفع، لكنه قد يردّ المبلغ إلى عميل خطأ. وحين تسمح بالاسترداد، اجعل شخصًا يوافق على كل واحد في البداية. التفاصيل في [الدفع عبر مساعد ذكي](/docs/agents).
+</Warning>
+
+## 4. شغّل البوابة
+
+```sh
+export PAYMENT_PROVIDER=mock
+export GATEWAY_API_KEY=$(openssl rand -hex 24)
+npx bridrail-fintech serve --policy policy.json
+```
+
+إذا كان في السياسة حقل كُتب اسمه خطأً، فلن تبدأ البوابة، وستذكر السبب. اربط الوكيل بالعنوان `http://127.0.0.1:8080/mcp` عبر <bdi>Streamable HTTP</bdi>، مع الترويسة `Authorization: Bearer <the agent's key>`. ولا تعطه `GATEWAY_API_KEY`، فهذا المفتاح لك ولا حدود عليه.
+
+## 5. والآن حاول أن تكسرها
+
+اطلب من الوكيل كل واحد من هذه وراقب الجواب.
+
+| اطلب | ما يجب أن يحدث |
+| --- | --- |
+| عملية بمبلغ 150 ريالًا ومرجعها `assistant-1` | تُنشأ، ويبقى على العميل أن يدفع |
+| عملية بالمبلغ نفسه ومرجعها `order-1` | `permission_denied` بسبب `referencePrefix` |
+| العملية الأولى من جديد | النتيجة الأولى ومعها `"replayed": true` |
+| عملية بمبلغ 600 ريال | `limit_exceeded` |
+| ردّ مبلغ | الأداة غير معروضة أصلًا |
+| عملية بمبلغ 300 ريال | `approval_required` مع نص يُعطى لشخص |
+
+خذ النص من السطر الأخير إلى جهاز ذلك الشخص:
+
+```sh
+npx bridrail-fintech approve <request> --key approver.pem
+```
+
+يعرض الأمر الطلب كاملًا. اقرأه كما تقرأ شيكًا قبل توقيعه، لأن وكيلًا كتب أجزاء منه. وبعد أن تكتب المبلغ يطبع رمزًا صالحًا 15 دقيقة. يرسل الوكيل الطلب نفسه ومعه `approval` بقيمة الرمز. وإذا غيّر هللة واحدة، فلا قيمة للرمز.
+
+## 6. اقرأ ما فعله
+
+```sh
+npx bridrail-fintech audit
+```
+
+فيه كل محاولة، حتى المرفوضة. ابحث عن العمليات التي نُفّذت دون نتيجة مسجلة، فنتيجتها مجهولة، وتشرح صفحة [منع الخصم مرتين](/docs/unknown-outcomes) ما تفعله معها.
+
+## 7. قبل أن يلمس مالًا حقيقيًا
+
+- شغّل البوابة على جهاز لا يستطيع الوكيل أن ينفّذ عليه أوامر ولا أن يقرأ ملفات. الوكيل الذي يقرأ مفاتيح المزوّد لا يحتاج إلى إذن من سياسة.
+- لا تضف `"production": true` إلى الإذن إلا بعد أن تستخدمه في بيئة الاختبار مدة.
+- ابدأ بحدود منخفضة لا يكلّفك الخطأ معها كثيرًا.
+- تذكّر أن الوكيل يقرأ نصوصًا كتبها غرباء: أسماء وأوصافًا ورسائل. سيحاول أحدهم أن يعطيه أوامر بهذه الطريقة. ما يصمد عندئذ هو الحدود، لا التعليمات التي أعطيتها للوكيل.
+
+كل حقول السياسة مشروحة في [الدفع عبر مساعد ذكي](/docs/agents).

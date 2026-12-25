@@ -1,0 +1,154 @@
+---
+title: Idempotency keys
+description: An idempotency key makes sure that one attempt to pay stays one payment, even when the customer presses Pay twice or a request is sent again.
+seoTitle: Idempotency keys for payments, done right | Bridrail
+status: Available
+sources: [src/idempotency.ts, docs/safety.md, src/client.ts, src/engine.ts, examples/redis-store.mjs, examples/postgres-state.ts]
+updated: 2026-12-24
+---
+Somebody will press Pay twice. If not a customer, then a job that restarts or a proxy that sends the request again. An idempotency key is a text that names one attempt: pass an `idempotencyKey` with every change, and the second run gets the first result. Without a key, two identical calls to `create` are two payments.
+
+```js file=repeat.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const request = { amount: 15000, currency: 'SAR', reference: 'order-1005', idempotencyKey: 'order-1005/try-1' };
+
+const first = await payments.create(request);
+const second = await payments.create(request); // a double click, a restarted job
+console.log('same payment:', first.id === second.id);
+
+try {
+  await payments.create({ ...request, amount: 20000 });
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code);
+}
+```
+
+```text
+same payment: true
+idempotency_conflict
+```
+
+## What the second call gets
+
+| The first call with this key | The second call |
+| --- | --- |
+| Succeeded | The first result. Nothing is sent |
+| Is still running | `idempotency_in_progress` |
+| Failed, and nothing was processed | A new attempt |
+| Ended in `ambiguous_outcome` | `ambiguous_outcome` again, for at least 30 days |
+| Had different details | `idempotency_conflict` |
+
+A finished result is remembered for 24 hours. Change that with `idempotencyTtlMs`. **After that, the same key starts a new payment or a new refund.** A job that may run again after a day, such as a monthly renewal, has to look at your own record first. If the process died in the middle of a call, the key looks "still running" for five minutes and then counts as `ambiguous_outcome`, because nobody knows how far that call came.
+
+"Different details" means any field of the request, not only the amount. Build the request the same way each time. A timestamp in `description` would turn every repeat into a conflict.
+
+## How to choose a key
+
+Make the key from things that stay the same when the code runs again.
+
+| Call | Key |
+| --- | --- |
+| The first attempt to pay an order | `order-1001/try-1` |
+| The customer was declined and tries again | `order-1001/try-2` |
+| A refund | `order-1001/refund-1` |
+| A capture | `order-1001/capture` |
+| A monthly renewal | `subscription-7/2026-12` |
+
+Save the number of the attempt with the order, before the call. Two mistakes are common:
+
+- **A random key made just before the call.** Each run gets a new one, so it never matches.
+- **The order number alone, for every attempt.** After a decline, the same key returns the first payment and its old page for the rest of the day. Raise the number when the customer starts a new attempt and the earlier one has ended as `failed`, `canceled` or `expired`. While the earlier one is open or its outcome is unknown, a new number can become a second charge.
+
+Keys belong to one operation. A capture and a refund with the same text do not collide.
+
+## Store the keys where they last
+
+By default keys live in the memory of the process, and a restart forgets them all. That is right for trying things out and for tests. For real money, pass a `store` that lasts. It keeps four things: the keys, the webhooks that were handled, what was refunded of each payment, and the limits of AI assistants. In production the library warns once if it has only its memory.
+
+Three stores come with the package, in `bridrail-fintech/store`. None of them brings a driver.
+
+| You run | Use |
+| --- | --- |
+| One server with a disk | `new FileStore('/var/lib/shop/bridrail')` |
+| Several servers, or functions that come and go | `new PostgresState(pool)` or `redisStore(client)` |
+| The gateway or the command line | Nothing. They already keep files in their `--state` folder |
+
+```js
+import { Payments } from 'bridrail-fintech';
+import { FileStore } from 'bridrail-fintech/store';
+
+const payments = new Payments({ store: new FileStore('/var/lib/shop/bridrail') });
+```
+
+### A store of your own
+
+A store has three functions, and one of them must be atomic. `claim` either writes the record and returns `undefined`, or returns the record that is already there. If two servers can both get `undefined`, the store protects nothing.
+
+This one uses the SQLite that comes with Node.js 22.13 or later. The same statement works in PostgreSQL.
+
+```js file=sql-store.mjs run
+import { DatabaseSync } from 'node:sqlite';
+import { Payments } from 'bridrail-fintech';
+
+const db = new DatabaseSync(':memory:'); // use a file, or your own database
+db.exec('CREATE TABLE payment_keys (key TEXT PRIMARY KEY, record TEXT NOT NULL, expires_at INTEGER NOT NULL)');
+
+const upsert = `INSERT INTO payment_keys (key, record, expires_at) VALUES (?, ?, ?)
+  ON CONFLICT (key) DO UPDATE SET record = excluded.record, expires_at = excluded.expires_at`;
+
+const store = {
+  // One statement decides who was first. A key is taken only when it is free or has expired.
+  async claim(key, record, ttlMs) {
+    const now = Date.now();
+    const taken = db.prepare(`${upsert} WHERE payment_keys.expires_at <= ? RETURNING key`).get(key, JSON.stringify(record), now + ttlMs, now);
+    if (taken) return undefined;
+    return JSON.parse(db.prepare('SELECT record FROM payment_keys WHERE key = ?').get(key).record);
+  },
+  async put(key, record, ttlMs) {
+    db.prepare(upsert).run(key, JSON.stringify(record), Date.now() + ttlMs);
+  },
+  async delete(key) {
+    db.prepare('DELETE FROM payment_keys WHERE key = ?').run(key);
+  },
+};
+
+// Two clients stand for two servers that share the table.
+const request = { amount: 15000, currency: 'SAR', reference: 'order-1006', idempotencyKey: 'order-1006' };
+const first = await new Payments({ provider: 'mock', store }).create(request);
+const second = await new Payments({ provider: 'mock', store }).create(request);
+console.log('same payment:', first.id === second.id);
+```
+
+```text
+same payment: true
+```
+
+With Redis, `SET key value NX PX ttl` is an atomic claim. Do not use a read followed by a write.
+
+Three things to know about a shared store:
+
+- **Protect it like your database.** It holds payments as they were returned, including saved-card tokens.
+- **`payment.raw` does not survive it.** The field is hidden from JSON, so a repeated call through such a store returns the payment without `raw`.
+- **If the store cannot be reached, `create` fails before the provider is asked.** Your store's own error is what you catch.
+
+Handled webhook ids live in the same store.
+
+## Which providers recognise a repeated key
+
+Some providers have idempotency of their own. When a connector declares it, the library sends the key along and may repeat a request whose answer was lost, because the provider will recognise it: up to twice after a dropped connection, and once more after a timeout. If that gets no answer either, the call ends in `ambiguous_outcome` here too, so look before you send anything with a new key.
+
+| Provider | Operations |
+| --- | --- |
+| Tap | create, capture, refund, charge a saved card |
+| Checkout.com | capture, void, refund |
+| Moyasar | charge a saved card |
+| All others | None declared |
+
+Tap keeps its keys for 24 hours. For every other case, your key protects you from your own repeats. It cannot help when the provider acted and its answer was lost. [Not charging twice](/docs/unknown-outcomes) covers that.
+
+## Through the gateway and for agents
+
+REST, MCP and the command line are stricter. If you send no key, the `reference` is the key of a new payment, so the same order with the same details is one payment for 24 hours. After that it would be a new one. A repeat is marked with `"replayed": true`. For a real second attempt, send a new key. See the [gateway](/docs/gateway).

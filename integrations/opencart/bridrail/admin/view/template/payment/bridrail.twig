@@ -1,0 +1,108 @@
+{{ header }}{{ column_left }}
+<div id="content">
+  <div class="page-header">
+    <div class="container-fluid">
+      <div class="float-end">
+        <button type="submit" form="form-payment" title="{{ button_save }}" class="btn btn-primary"><i class="fa-solid fa-save"></i></button>
+        <a href="{{ back }}" title="{{ button_back }}" class="btn btn-light"><i class="fa-solid fa-reply"></i></a></div>
+      <h1>{{ heading_title }}</h1>
+      <ol class="breadcrumb">
+        {% for breadcrumb in breadcrumbs %}
+          <li class="breadcrumb-item"><a href="{{ breadcrumb.href }}">{{ breadcrumb.text }}</a></li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+  <div class="container-fluid">
+    <div class="card">
+      <div class="card-header">{{ text_edit }}</div>
+      <div class="card-body">
+        <form id="form-payment" action="{{ save }}" method="post" data-oc-toggle="ajax">
+          <div class="row mb-3">
+            <label for="input-url" class="col-sm-3 col-form-label">{{ entry_url }}</label>
+            <div class="col-sm-9">
+              <input type="text" name="payment_bridrail_url" value="{{ payment_bridrail_url }}" id="input-url" class="form-control" dir="ltr"{% if fixed.url %} disabled placeholder="{{ text_fixed }}"{% endif %}/>
+              <div class="form-text">{{ help_url }}</div>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-key" class="col-sm-3 col-form-label">{{ entry_key }}</label>
+            <div class="col-sm-9">
+              <input type="password" name="payment_bridrail_key" value="" id="input-key" class="form-control" autocomplete="new-password" dir="ltr"{% if fixed.key %} disabled placeholder="{{ text_fixed }}"{% elseif has_key %} placeholder="{{ text_kept }}"{% endif %}/>
+              <div class="form-text">{{ help_key }}</div>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-secret" class="col-sm-3 col-form-label">{{ entry_secret }}</label>
+            <div class="col-sm-9">
+              <input type="password" name="payment_bridrail_secret" value="" id="input-secret" class="form-control" autocomplete="new-password" dir="ltr"{% if fixed.secret %} disabled placeholder="{{ text_fixed }}"{% elseif has_secret %} placeholder="{{ text_kept }}"{% endif %}/>
+              <div class="form-text">{{ help_secret }} <code dir="ltr">{{ webhook }}</code></div>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-prefix" class="col-sm-3 col-form-label">{{ entry_prefix }}</label>
+            <div class="col-sm-9">
+              <input type="text" name="payment_bridrail_prefix" value="{{ payment_bridrail_prefix }}" id="input-prefix" class="form-control"/>
+              <div class="form-text">{{ help_prefix }}</div>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-provider" class="col-sm-3 col-form-label">{{ entry_provider }}</label>
+            <div class="col-sm-9">
+              <input type="text" name="payment_bridrail_provider" value="{{ payment_bridrail_provider }}" id="input-provider" class="form-control"/>
+              <div class="form-text">{{ help_provider }}</div>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-paid_status_id" class="col-sm-3 col-form-label">{{ entry_paid_status }}</label>
+            <div class="col-sm-9">
+              <select name="payment_bridrail_paid_status_id" id="input-paid_status_id" class="form-select">
+                {% for one in paid_statuses %}
+                  <option value="{{ one.order_status_id }}"{% if one.order_status_id == payment_bridrail_paid_status_id %} selected{% endif %}>{{ one.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-refunded_status_id" class="col-sm-3 col-form-label">{{ entry_refunded_status }}</label>
+            <div class="col-sm-9">
+              <select name="payment_bridrail_refunded_status_id" id="input-refunded_status_id" class="form-select">
+                {% for one in order_statuses %}
+                  <option value="{{ one.order_status_id }}"{% if one.order_status_id == payment_bridrail_refunded_status_id %} selected{% endif %}>{{ one.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-geo_zone_id" class="col-sm-3 col-form-label">{{ entry_geo_zone }}</label>
+            <div class="col-sm-9">
+              <select name="payment_bridrail_geo_zone_id" id="input-geo_zone_id" class="form-select">
+                <option value="0">{{ text_all_zones }}</option>
+                {% for one in geo_zones %}
+                  <option value="{{ one.geo_zone_id }}"{% if one.geo_zone_id == payment_bridrail_geo_zone_id %} selected{% endif %}>{{ one.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-sort_order" class="col-sm-3 col-form-label">{{ entry_sort_order }}</label>
+            <div class="col-sm-9">
+              <input type="text" name="payment_bridrail_sort_order" value="{{ payment_bridrail_sort_order }}" id="input-sort_order" class="form-control"/>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label for="input-status" class="col-sm-3 col-form-label">{{ entry_status }}</label>
+            <div class="col-sm-9">
+              <div class="form-check form-switch form-switch-lg">
+                <input type="hidden" name="payment_bridrail_status" value="0"/>
+                <input type="checkbox" name="payment_bridrail_status" value="1" id="input-status" class="form-check-input"{% if payment_bridrail_status %} checked{% endif %}/>
+              </div>
+            </div>
+          </div>
+          {% if timer %}<p>{{ help_timer }}<br/><code dir="ltr">{{ timer }}</code></p>{% endif %}
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{{ footer }}

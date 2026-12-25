@@ -1,0 +1,156 @@
+---
+title: التوجيه والتحويل عند العطل
+description: إذا تعطّل مزوّد دفع، انتقلت العملية إلى الذي يليه. كيف يختار Bridrail، ولماذا يتوقف إذا ضاع الجواب.
+seoTitle: توجيه المدفوعات بين أكثر من مزوّد | Bridrail
+status: Available
+sources: [docs/routing.md, src/router.ts, src/client.ts, src/health.ts, src/http.ts]
+updated: 2026-12-24
+---
+إذا كان عندك مزوّدا دفع وتعطّل أحدهما، فيجب أن تنتقل العملية إلى الآخر. تشرح هذه الصفحة كيف يفعل <bdi>Bridrail</bdi> ذلك. مع كل عملية يسأل `create`: أي مزوّديك يستطيع أخذها؟ وبأي ترتيب نجرّبهم؟ ثم يرسلها إلى الأول، ولا ينتقل إلى التالي إلا إذا كان من المؤكد أن الأول لم ينفّذها. وإذا ضاع جواب الأول توقّف، لأن المبلغ ربما خُصم من العميل. والرفض نهائي كذلك.
+
+## اعرف القرار قبل الدفع
+
+تجيب `payments.route(request)` عن السؤالين من إعداداتك، ولا تتصل بأحد. وتذكر سببًا لكل مزوّد استبعدته. احفظ جوابها مع الطلب، فيبقى لسؤال «لماذا ذهبت هذه العملية إلى <bdi>Tap</bdi>؟» جواب بعد شهر.
+
+```js file=routing-rules.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({
+  providers: {
+    moyasar: { credentials: { secretKey: 'sk_test_example' } },
+    tap: { credentials: { secretKey: 'sk_test_example' } },
+    myfatoorah: { credentials: { apiToken: 'example-token', country: 'KW' } },
+  },
+  routing: {
+    rules: [
+      { name: 'Kuwait', when: { currency: 'KWD' }, providers: ['myfatoorah', 'tap'] },
+      { name: 'mada', when: { currency: 'SAR', paymentMethod: 'mada' }, providers: ['moyasar', 'tap'], strategy: 'cost' },
+    ],
+    fees: { moyasar: { percent: 1.5 }, tap: { percent: 1.2 } }, // the rates in your own contracts
+  },
+});
+
+const details = { reference: 'order-1003', returnUrl: 'https://shop.example/return', customer: { firstName: 'Noura', email: 'noura@example.com' } };
+
+// `route` answers from the configuration. It contacts nobody.
+for (const request of [
+  { ...details, amount: 15000, currency: 'KWD' },
+  { ...details, amount: 15000, currency: 'SAR', paymentMethod: 'mada' },
+  { ...details, amount: 15000, currency: 'SAR', customer: undefined },
+]) {
+  const { rule, strategy, candidates, excluded } = await payments.route(request);
+  console.log(rule ?? 'no rule', strategy, candidates.join(' > '));
+  for (const { provider, reason } of excluded) console.log('  without', provider, '-', reason);
+}
+```
+
+```text
+Kuwait priority myfatoorah > tap
+mada cost tap > moyasar
+no rule priority moyasar
+  without tap - needs customer.firstName, customer.email or customer.phone
+  without myfatoorah - reports and refunds in KWD (the sandbox is always a Kuwaiti account); create the payment in KWD
+```
+
+الرسوم في هذا المثال مختلَقة. ليس في الحزمة رسوم لأحد، لأن النسب التي تهمك مكتوبة في عقودك أنت. فأدخلها منها.
+
+## من يستطيع أخذ العملية
+
+يُستبعد المزوّد في أي من هذه الحالات:
+
+- لا يقبل العملة أو البلد أو طريقة الدفع.
+- طريقة الدفع مرتبطة بعملة واحدة والعملية بعملة أخرى. كي نت للدينار الكويتي فقط، ومدى للريال السعودي فقط.
+- طلبت حجز المبلغ (`capture: false`) أو حفظ البطاقة، وهو لا يستطيع ذلك.
+- يحتاج إلى حقل لم ترسله، مثل رقم جوال العميل، أو لا يقبل صيغته. أرسل رقم الجوال بصيغته الدولية، مثل `+966501234567`. وتحتاج <bdi>Tap</bdi> إلى الرقم لحفظ البطاقة، ويكفيها البريد الإلكتروني في غير ذلك.
+- أوقفه قاطع الدائرة مؤقتًا، لأنه فشل عدة مرات متتالية. وتجد تفصيل ذلك في قسم قاطع الدائرة أدناه.
+
+يعني الحقل `country` البلد الذي يُسوّى فيه حساب التاجر، لا بلد العميل. اتركه فارغًا إذا أردت الاختيار بالعملة وحدها.
+
+إذا لم يبقَ أحد، رمى `create` خطأ قبل إرسال أي شيء. مع عدة مزوّدين يكون الرمز `no_route`، وفي `attempts` سبب لكل واحد. ومع مرشّح واحد يسمّي الخطأ المشكلة مباشرة: `invalid_request` ومعه الحقول الناقصة في `missing`، أو `unsupported_operation`، أو `provider_unavailable` إذا كان المزوّد موقوفًا مؤقتًا.
+
+## حدّد الترتيب بقواعد
+
+`routing.rules` قائمة من القواعد. أول قاعدة ينطبق شرطها `when` هي التي تقرر، حتى لو لم يستطع أي من مزوّديها أخذ العملية. لا ينتقل الموجّه إلى القاعدة التالية. وإذا لم تنطبق أي قاعدة، فالترتيب هو `routing.providers`، وإلا فالترتيب الذي كتبت به المزوّدين.
+
+تستطيع القاعدة أن تشترط `currency` و`country` و`paymentMethod` و`minAmount` و`maxAmount`. يشمل النطاق الحدّين نفسيهما، وهما بأصغر وحدة في عملة العملية أيًا كانت: `50000` تعني 500.00 ريال وتعني 50.000 دينارًا كويتيًا. اكتب `currency` في كل قاعدة فيها مبلغ.
+
+| `strategy` | الترتيب |
+| --- | --- |
+| `priority` | كما كُتب. هذا هو الافتراضي |
+| `weighted` | يُختار مزوّد بحسب وزنه، ويأتي الباقون بعده للتحويل عند العطل |
+| `cost` | الأرخص لهذا المبلغ أولًا، من `routing.fees`. ومن لا رسوم له يأتي أخيرًا |
+| `latency` | الأسرع أولًا، كما قاسته هذه النسخة من التطبيق. ومن لم يُقَس بعد يأتي أولًا ليُقاس |
+
+لا تعتمد `weighted` على رقم عشوائي. تحسب بصمة من المرجع `reference`، فيبدأ الطلب نفسه مع المزوّد نفسه دائمًا، وتستطيع لاحقًا أن تفسّر لماذا ذهب إليه.
+
+ولتتجاوز الموجّه في عملية واحدة، اكتب `provider` في الطلب. عندئذ تُجرَّب تلك العملية مع هذا المزوّد وحده.
+
+## متى ينتقل، ومتى يتوقف
+
+في هذا المثال مزوّدان صغيران مكتوبان داخل الملف. يفشل الأول بثلاث طرق مختلفة.
+
+```js file=failover.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+import { PaymentError } from 'bridrail-fintech/connector';
+
+// Two small providers of our own, so that the example runs offline.
+const provider = (id, create) => ({
+  id, name: id, credentials: [],
+  capabilities: { checkout: 'redirect', countries: ['SA'], currencies: ['SAR'], paymentMethods: ['card'], webhook: { verification: 'signature', registration: 'dashboard' } },
+  create,
+  retrieve: async () => { throw new PaymentError('not_found', 'no such payment'); },
+});
+const works = async ({ amount, currency }) => ({ id: 'p1', status: 'requires_action', amount, currency, nextAction: { type: 'redirect', url: 'https://pay.example/p1' }, raw: {} });
+const fails = (code) => async () => { throw new PaymentError(code, `simulated ${code}`); };
+
+for (const code of ['provider_unavailable', 'declined', 'ambiguous_outcome']) {
+  const payments = new Payments({
+    connectors: [provider('north', fails(code)), provider('south', works)],
+    providers: { north: {}, south: {} },
+    sleep: async () => {}, // no waiting between tries in this example
+  });
+  try {
+    const payment = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1004', idempotencyKey: 'order-1004/try-1' });
+    console.log(code, '-> created by', payment.provider);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(code, '-> stopped,', error.outcome);
+  }
+}
+```
+
+```text
+provider_unavailable -> created by south
+declined -> stopped, not_processed
+ambiguous_outcome -> stopped, unknown
+```
+
+| ما حدث عند المزوّد الأول | ما تفعله الحزمة |
+| --- | --- |
+| تعذّر الوصول إليه: رُفض الاتصال، أو لم يُعرف عنوانه، أو شهادته غير صالحة | تعيد المحاولة مرتين على الأكثر، ثم تنتقل |
+| أجاب 429، أي طلبات كثيرة | تنتظر وتعيد المحاولة، ثم تنتقل. لا يزيد الانتظار عن 5 ثوانٍ |
+| رفض بيانات الدخول | تتوقف بالخطأ `authentication_error` |
+| رفض الطلب أو رفض الدفع | تتوقف |
+| لم يجب، أو قطع الاتصال، أو أجاب <bdi>5xx</bdi>، أو أرسل ما لا يُقرأ | تتوقف بالخطأ `ambiguous_outcome` |
+
+السطر الأخير هو سبب هذا التصميم كله. انتهاء المهلة يشبه العطل، لكن المزوّد ربما أنشأ العملية، وإرسالها إلى مزوّد ثانٍ قد يخصم من العميل مرتين. لذلك ينظر الموجّه إلى الطريقة التي فشل بها الاتصال، ويتوقف حيث لا يستطيع أن يتأكد. تجد هذه الحالة مفصّلة في [منع الخصم مرتين](/docs/unknown-outcomes).
+
+ورفض بيانات الدخول يوقف الاستدعاء عمدًا. لو انتقلت الحزمة إلى غيره لاختفى الخلل في إعداداتك وراء مزوّد يعمل. والثمن أن مفتاحًا واحدًا ملغى يوقف كل عملية تبدأ بذلك المزوّد، فضع تنبيهًا على هذا الخطأ.
+
+اضبط `routing.failover` على `false` إذا أردت تجربة المرشّح الأول وحده.
+
+## المزوّد المتعثّر يُستبعد ثلاثين ثانية
+
+خمس مرات متتالية من الفشل التقني توقف المزوّد 30 ثانية. بعدها يُجرَّب من جديد، فإن نجح الاستدعاء عاد إلى العمل. وكل محاولة تُحسب، فيكفي استدعاءان في كل منهما ثلاث محاولات ليتوقف. أما الرفض والطلبات غير الصحيحة وتجاوز معدل الطلبات فلا تُحسب.
+
+عندما ينتهي التوقف تمرّ عملية واحدة لتختبر المزوّد. أما العمليات الأخرى التي تصل في تلك اللحظة فتذهب إلى المزوّد التالي، أو تفشل بالخطأ `provider_unavailable`. ويُحسب الفشل لكل نوع من الطلبات وحده، فلا يُخفي استعلام ناجح عن الحالة عملياتِ دفع فاشلة. ومع ذلك ضع تنبيهًا على `ambiguous_outcome`: التوقف يحمي العميل القادم، ولا بد لأحد أن يهتم بالعميل السابق.
+
+غيّر الأرقام من `health: { failureThreshold, cooldownMs }`. تُحفظ حالة المزوّدين وسرعتهم في ذاكرة كل نسخة عاملة من التطبيق، وتبدأ فارغة.
+
+لا يؤثر القاطع إلا في اختيار المزوّد للعمليات الجديدة. تذهب `retrieve` و`capture` و`void` و`refund` دائمًا إلى المزوّد الذي عنده العملية.
+
+## ما الذي لا ينتقل
+
+التحويل عند العطل لإنشاء العمليات فقط. البطاقة المحفوظة لا تعمل إلا عند المزوّد الذي أصدر رمزها. والاسترداد يذهب إلى من أخذ المال، والتحصيل إلى من حجزه.
+
+ويحتاج المزوّد الثاني أيضًا إلى عقد خاص به وتجربة خاصة به، وكثيرًا ما يطلب بيانات أكثر عن العميل. يأخذك دليل [أضف مزوّدًا ثانيًا](/guides/second-provider) في هذه الخطوات، ويبيّن دليل [اختبر التحويل عند العطل](/guides/safe-failover) كيف تثبت السلوك أعلاه دون انتظار عطل.

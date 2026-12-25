@@ -1,0 +1,99 @@
+---
+title: البدء السريع
+description: ملف واحد، دون حساب ودون شبكة. أنشئ عملية دفع بالمزوّد المدمج mock، واعرف هل دُفعت، ثم أفسدها بخمس طرق.
+seoTitle: البدء السريع مع المدفوعات في Node.js | Bridrail
+status: Available
+sources: [examples/quickstart.mjs, src/client.ts, src/connectors/mock.ts, src/cli.ts]
+updated: 2026-12-25
+---
+في هذه الصفحة تنفّذ أول عملية دفع مع <bdi>Bridrail</bdi>، في ملف واحد، دون حساب ودون شبكة. في الحزمة مزوّد وهمي مدمج اسمه `mock` يمثّل البنك والعميل معًا. تنشئ عملية، وتعرف هل دُفعت، ثم ترى خمس طرق تفشل بها عملية الدفع.
+
+تحتاج إلى <bdi>Node.js 20.19</bdi> أو أحدث.
+
+## 1. ثبّت الحزمة
+
+نفّذ في مجلد جديد:
+
+```sh
+npm init -y
+npm install bridrail-fintech
+```
+
+تشرح صفحة [التثبيت](/docs/installation) ما يخص <bdi>pnpm</bdi> و<bdi>TypeScript</bdi> وحزمة صفحة الدفع.
+
+## 2. أنشئ عملية وتحقق منها
+
+احفظ هذا الكود باسم `quickstart.mjs`:
+
+```js file=quickstart.mjs run
+import { Payments, isPaid } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const order = { reference: 'order-1001', amount: 15000, currency: 'SAR' }; // SAR 150.00
+
+const created = await payments.create({
+  ...order,
+  returnUrl: 'https://shop.example/return',
+  idempotencyKey: order.reference,
+});
+console.log(created.status, created.nextAction.type);
+
+// Later, when the customer is back: ask the provider.
+const current = await payments.retrieve(created.id);
+console.log(current.status, isPaid(current, order));
+```
+
+شغّله بالأمر `node quickstart.mjs`. الناتج:
+
+```text
+requires_action redirect
+succeeded true
+```
+
+## 3. أربعة أسطر تستحق الفهم
+
+**أنشأ `create` عملية دفع.** لم ينتقل أي مال بعد. الحالة `requires_action` لأن العميل لم يدفع حتى الآن. و`nextAction` هو ما على العميل أن يفعله. نوعه هنا `redirect`، أي أرسل المتصفح إلى `nextAction.url`. وهناك نوعان آخران، `form` و`widget`، تجدهما في [المفاهيم الأساسية](/docs/core-concepts).
+
+**في متجر حقيقي تحفظ `created.id` مع الطلب الآن.** اسم المزوّد جزء من المعرّف، فيكفيك وحده لقراءة العملية أو ردّ مبلغها لاحقًا، حتى لو غيّرت المزوّد.
+
+**سأل `retrieve` المزوّد.** العميل في `mock` ينهي الدفع دائمًا قبل أن تسأل، ولهذا جاءت الحالة `succeeded`.
+
+**قارنت `isPaid` الجواب بالطلب.** لا تكون صحيحة إلا إذا كانت الحالة `succeeded` وتطابق المبلغ والعملة مع ما تتوقعه. لا تسلّم أي طلب من دونها، ولا أي طلب رددت مبلغه.
+
+## 4. أفسدها بخمس طرق
+
+يختار المزوّد `mock` سلوكه من آخر رقمين في المبلغ. غيّر `15000` وشغّل الملف من جديد.
+
+| المبلغ | ما يحدث |
+| --- | --- |
+| `15001` | يرفض البنك البطاقة، ويعيد `retrieve` الحالة `failed` |
+| `15002` | يحتجز المزوّد العملية للمراجعة: `processing` |
+| `15003` | انتهت صلاحية صفحة الدفع |
+| `15091` | المزوّد متوقف. يرمي `create` الخطأ `provider_unavailable` بعد محاولتين إضافيتين |
+| `15092` | ضاع الجواب. يرمي `create` الخطأ `ambiguous_outcome` |
+
+عُد إلى السطرين الأخيرين. يبدوان من خادمك شيئًا واحدًا، وهما نقيضان. بعد `15091` لم يُنفَّذ شيء، فإعادة المحاولة آمنة. وبعد `15092` ربما نفّذ المزوّد الطلب، فإعادة المحاولة خطر. ومعظم حالات الخصم المزدوج تبدأ من كود عامل الثانية كأنها الأولى. الفرق مشروح في [منع الخصم مرتين](/docs/unknown-outcomes).
+
+## 5. غيّر المزوّد وأبقِ الكود
+
+خذ مفاتيح الاختبار من لوحة تحكم المزوّد وضعها في متغيرات البيئة. لا يتغير الكود إلا في شيء واحد: احذف اسم المزوّد منه واكتب `new Payments()` دون معاملات.
+
+```sh
+export PAYMENT_PROVIDER=moyasar
+export MOYASAR_SECRET_KEY=sk_test_...
+npx bridrail-fintech doctor
+npx bridrail-fintech simulate --amount 15000 --currency SAR --reference order-1001
+npx bridrail-fintech pay
+```
+
+يتأكد `doctor` من أن بيانات الدخول موجودة وصحيحة الشكل. ويعرض `simulate` الطلب الذي سيُرسل. كلاهما لا يتصل بمزوّد. وينشئ `pay` عملية واحدة في بيئة الاختبار ويطبع عنوان صفحة دفعها. ويرفض العمل في الإنتاج، ويحفظ سجلًا في `~/.bridrail`.
+
+وإن رفضت بيئة الاختبار أول عملية لك، فضع ما يطبعه `simulate` بجانب توثيق المزوّد. ما تراه هو الطلب نفسه، وغالبًا يظهر الفرق للعين.
+
+يعرض `npx bridrail-fintech providers` كل المزوّدين، ويعرض `npx bridrail-fintech providers tap` المتغيرات التي يحتاجها مزوّد بعينه.
+
+## التالي
+
+- [نفّذ أول عملية دفع](/guides/first-payment): حوّل هذا الملف إلى متجر صغير فيه صفحة رجوع.
+- [استقبل إشعارات <bdi>webhook</bdi>](/guides/handle-webhooks): للعميل الذي يدفع ولا يرجع.
+- [الأخطاء](/docs/errors): كل خطأ وما تفعله معه.

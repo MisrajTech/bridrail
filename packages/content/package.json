@@ -1,0 +1,12 @@
+{
+  "name": "@bridrail/content",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/samples.mjs && node test/content.mjs"
+  },
+  "dependencies": {
+    "bridrail-fintech": "file:../../vendor/bridrail-fintech-0.2.1.tgz",
+    "bridrail-fintech-checkout": "file:../../vendor/bridrail-fintech-checkout-0.2.1.tgz"
+  }
+}

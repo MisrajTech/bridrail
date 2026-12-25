@@ -1,0 +1,134 @@
+---
+title: Not charging twice
+description: The provider's answer never arrived. The customer may have been charged. What Bridrail does, and what you do before anybody pays again.
+seoTitle: How to avoid charging a customer twice | Bridrail
+status: Available
+sources: [docs/safety.md, src/http.ts, src/client.ts, src/idempotency.ts, src/connectors/tap.ts, src/connectors/noon.ts]
+updated: 2026-12-24
+---
+When a provider's answer never arrives, the customer may already have been charged. Software that takes "I heard nothing" for "nothing happened" tries again and charges the customer twice. Bridrail stops instead, with the error `ambiguous_outcome`. It does not send the payment again and does not try another provider. Neither should your code, until you know what happened.
+
+## Two failures that look alike
+
+| | The request never arrived | The answer never came back |
+| --- | --- | --- |
+| Example | Connection refused | Timeout after 20 seconds, a dropped connection, HTTP 500 |
+| `code` | `provider_unavailable` | `ambiguous_outcome` |
+| `outcome` | `not_processed` | `unknown` |
+| `retryable` | `true` | `false` |
+| Try again? | Safe | No |
+| Use another provider? | Safe, and done for you | No |
+
+The library tells the two apart by how the request failed, never by the provider's wording. When no answer comes, it has a list of exactly eleven network errors that mean "this never arrived", among them a refused connection, an unknown host and a bad certificate. Everything else counts as unknown. The list is short on purpose, because a mistake on this side is a second charge.
+
+This holds for calls that change something. When the answer to `retrieve` is lost, nothing can have moved, so that call is simply tried again.
+
+## The same key is stopped again
+
+```js file=lost-answer.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+// The mock provider loses its answer when the amount ends in 92.
+const request = { amount: 15092, currency: 'SAR', reference: 'order-1007', idempotencyKey: 'order-1007/try-1' };
+
+for (const attempt of ['first call', 'same key again']) {
+  try {
+    await payments.create(request);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(`${attempt}: ${error.code}, outcome ${error.outcome}, retryable ${error.retryable}`);
+  }
+}
+```
+
+```text
+first call: ambiguous_outcome, outcome unknown, retryable false
+same key again: ambiguous_outcome, outcome unknown, retryable false
+```
+
+The second call did not reach the provider. The key stays blocked for at least 30 days, so a job that runs again, or an impatient colleague, cannot repeat the payment by accident. That holds only as long as the store remembers it. The default store is memory, and it forgets every key when the process restarts, so pass a [store that lasts](/docs/idempotency).
+
+## What Bridrail tries before it stops
+
+When the answer to `create` is lost, these steps run in order.
+
+1. If the provider recognises a repeated key, which only Tap does for new payments, the same request is sent again with the same key: up to twice after a dropped connection, and once more after a timeout. That is safe because Tap returns its first result. If no answer comes to that one either, you get the error.
+2. If the provider can be searched by reference, it is asked. MyFatoorah, noon and Thawani can, and Paymob can if you set its `legacyApiKey`. A payment with the same amount and currency that the customer can still use is returned to you as if nothing had gone wrong. For a page that nobody has opened yet, count on this with Thawani only. MyFatoorah does not repeat the page's address, and Paymob has no transaction until the customer tries to pay.
+3. Otherwise you get the error.
+
+**Finding nothing is not proof.** The request can still be on its way when the search runs. That is why an empty search leads to the error, and not to another attempt.
+
+## What to do now
+
+**Tell the customer the truth.** "We are checking your payment. Please do not pay again." Do not show "payment failed". It may not be true, and it invites a second payment.
+
+**Mark the order and wait.** Do not cancel it. Give it a state of its own, such as `unresolved`, that blocks a new attempt. Then let one of these settle it:
+
+- A webhook arrives. It carries your `reference`.
+- You find the payment, where the provider can be searched:
+
+```js
+const found = await payments.findByReference({ provider: error.provider, reference: order.reference });
+```
+
+- A person looks in the provider's dashboard. For the other providers this is the only way, and `findByReference` throws `unsupported_operation`.
+
+**Then decide.** If the payment exists, continue with it. Start again only when some minutes have passed and the provider's dashboard shows that nothing happened, and use a **new** `idempotencyKey`. The old one stays blocked. An empty answer from `findByReference` is not enough.
+
+## Which calls are most at risk
+
+A lost answer to `create` with a hosted payment page is the mild case. No customer has seen that page, so nobody can have paid on it. You still wait, because the payment may exist and your webhook may hear of it.
+
+It is different for the calls that move money by themselves:
+
+| Lost answer to | What may have happened |
+| --- | --- |
+| `chargeSavedCard` | The card was charged, with no customer present |
+| `capture` | The reserved money was taken |
+| `refund` | The money went back |
+
+A second refund after a lost answer pays the customer twice, and you will hardly get it back. The example below loses the answer to a refund, with prepared answers in place of a provider.
+
+```js file=lost-refund.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+import { fakeFetch } from 'bridrail-fintech/testing';
+
+// Prepared answers: the payment is read, then the answer to the refund is lost.
+const paid = { json: { id: 'inv-1', status: 'paid', metadata: { reference: 'order-1023' }, payments: [{ id: 'pay-1', status: 'paid', amount: 15000, currency: 'SAR' }] } };
+const fetch = fakeFetch(paid, { error: 'timeout' });
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' }, fetch });
+const refund = { paymentId: 'moyasar:inv_inv-1', amount: 5000, idempotencyKey: 'order-1023/refund-1' };
+
+for (const attempt of ['first call', 'same key again']) {
+  try {
+    await payments.refund(refund);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(`${attempt}: ${error.code}, requests sent so far: ${fetch.calls.length}`);
+  }
+}
+```
+
+```text
+first call: ambiguous_outcome, requests sent so far: 2
+same key again: ambiguous_outcome, requests sent so far: 2
+```
+
+Two requests were sent in the first call: one to read the payment, one to refund it. The repeat sent nothing. The refund counts as made until a person has looked in the dashboard and said what became of it, with `resolveRefund`. [Refunds](/docs/refunds) has the steps.
+
+## Other signs of an unknown result
+
+- **The status `unknown`.** The provider answered with a word that the connector does not know. Do not fulfil and do not charge again. `capture`, `void` and `refund` refuse to run on it.
+- **`create` returned a payment with the status `unknown`.** The provider accepted something and described it badly. Treat it like a lost answer.
+- **`provider_error`.** An answer could not be read. Check the payment before you do anything else, whatever `outcome` says.
+- **`idempotency_in_progress` that does not end.** The process that began the call has probably died. After five minutes the same key gives `ambiguous_outcome`.
+- **An error that is not a `PaymentError`.** Something failed that the library does not know. Treat it as unknown.
+
+## Give slow answers enough time
+
+One request may take 20 seconds (`timeoutMs`). A serverless function that is stopped earlier than that creates a lost answer of its own. Give the function more time than twice `timeoutMs`, because a provider that recognises a repeat is asked once more. Do not shorten `timeoutMs` to a few seconds either, because each payment that is merely slow then becomes an unknown one.
+
+## Try it yourself
+
+You can produce this case on demand. With the `mock` provider, any amount that ends in `92` loses its answer. [Test failover safely](/guides/safe-failover) shows a test that fails if your code ever tries a second provider.

@@ -1,0 +1,134 @@
+---
+title: منع الخصم مرتين
+description: لم يصل جواب المزوّد، وربما خُصم المبلغ من العميل. ماذا يفعل Bridrail، وماذا تفعل أنت قبل أن يدفع أحد مرة أخرى.
+seoTitle: كيف تمنع خصم المبلغ من العميل مرتين | Bridrail
+status: Available
+sources: [docs/safety.md, src/http.ts, src/client.ts, src/idempotency.ts, src/connectors/tap.ts, src/connectors/noon.ts]
+updated: 2026-12-24
+---
+إذا لم يصل جواب المزوّد، فربما خُصم المبلغ من العميل قبل أن ينقطع الاتصال. والبرنامج الذي يخلط بين «لم يصلني جواب» و«لم يحدث شيء» يحاول من جديد ويخصم من العميل مرتين. أما <bdi>Bridrail</bdi> فيتوقف بالخطأ `ambiguous_outcome`، ولا يرسل العملية مرة أخرى، ولا يجرّب مزوّدًا آخر. وعلى الكود الذي تكتبه أن يفعل مثلها حتى تعرف ما حدث.
+
+## فشلان متشابهان في الشكل
+
+| | الطلب لم يصل | الجواب لم يرجع |
+| --- | --- | --- |
+| مثال | رُفض الاتصال | انتهت المهلة بعد 20 ثانية، أو انقطع الاتصال، أو جاء <bdi>HTTP 500</bdi> |
+| `code` | `provider_unavailable` | `ambiguous_outcome` |
+| `outcome` | `not_processed` | `unknown` |
+| `retryable` | `true` | `false` |
+| هل تعيد المحاولة؟ | نعم، دون خطر | لا |
+| هل تستخدم مزوّدًا آخر؟ | نعم، والحزمة تفعل ذلك عنك | لا |
+
+تميّز الحزمة بين الحالتين من الطريقة التي فشل بها الطلب، لا من كلام المزوّد. إذا لم يأتِ جواب، فعندها قائمة من أحد عشر خطأ في الشبكة، لا أكثر، معناها «لم يصل الطلب»، ومنها رفض الاتصال، وعنوان غير معروف، وشهادة غير صالحة. وكل ما عداها مجهول. القائمة قصيرة عمدًا، لأن الخطأ في هذه الجهة خصمٌ ثانٍ.
+
+هذا كله في الاستدعاءات التي تغيّر شيئًا. أما إذا ضاع جواب `retrieve` فلا يمكن أن يكون مال قد انتقل، ولذلك تعيد الحزمة المحاولة دون خطر.
+
+## المفتاح نفسه يتوقف من جديد
+
+```js file=lost-answer.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+// The mock provider loses its answer when the amount ends in 92.
+const request = { amount: 15092, currency: 'SAR', reference: 'order-1007', idempotencyKey: 'order-1007/try-1' };
+
+for (const attempt of ['first call', 'same key again']) {
+  try {
+    await payments.create(request);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(`${attempt}: ${error.code}, outcome ${error.outcome}, retryable ${error.retryable}`);
+  }
+}
+```
+
+```text
+first call: ambiguous_outcome, outcome unknown, retryable false
+same key again: ambiguous_outcome, outcome unknown, retryable false
+```
+
+لم يصل الاستدعاء الثاني إلى المزوّد. يبقى المفتاح مغلقًا 30 يومًا على الأقل، فلا تتكرر العملية بالخطأ إذا أُعيد تشغيل مهمة أو نفد صبر زميل. لكن ذلك مشروط بأن يتذكر المخزن المفتاح. المخزن الافتراضي هو الذاكرة، وهي تنسى كل المفاتيح عند إعادة تشغيل التطبيق، فمرّر [مخزنًا دائمًا](/docs/idempotency).
+
+## ما تجرّبه الحزمة قبل أن تتوقف
+
+إذا ضاع جواب `create`، تجري هذه الخطوات بالترتيب.
+
+1. إذا كان المزوّد يتعرف على المفتاح المكرر، و<bdi>Tap</bdi> وحدها تفعل ذلك في العمليات الجديدة، أُرسل الطلب نفسه من جديد بالمفتاح نفسه: مرتين على الأكثر بعد انقطاع الاتصال، ومرة واحدة بعد انتهاء المهلة. هذا آمن، لأن <bdi>Tap</bdi> تعيد نتيجتها الأولى. وإن لم يصل جواب عن هذا أيضًا، حصلت على الخطأ.
+2. إذا أمكن البحث عند المزوّد بالمرجع، سألته الحزمة. تتيح ذلك <bdi>MyFatoorah</bdi> و<bdi>noon</bdi> و<bdi>Thawani</bdi>، وتتيحه <bdi>Paymob</bdi> إذا ضبطت `legacyApiKey`. إن وُجدت عملية بالمبلغ والعملة نفسيهما وما زالت صالحة للعميل، أُعيدت إليك كأن شيئًا لم يحدث. ومع صفحة لم يفتحها أحد بعد، لا تعتمد على ذلك إلا مع <bdi>Thawani</bdi>. لا تكرّر <bdi>MyFatoorah</bdi> عنوان الصفحة، ولا توجد عملية عند <bdi>Paymob</bdi> حتى يحاول العميل الدفع.
+3. وإلا حصلت على الخطأ.
+
+**عدم العثور على شيء ليس دليلًا.** ربما كان الطلب ما زال في الطريق لحظة البحث. لهذا يقود البحث الفارغ إلى الخطأ، ولا يقود إلى محاولة جديدة.
+
+## ماذا تفعل الآن
+
+**قل للعميل الحقيقة.** «نتحقق من عملية الدفع. من فضلك لا تدفع مرة أخرى.» لا تعرض «فشلت عملية الدفع»، فقد لا يكون ذلك صحيحًا، وهو يدعوه إلى الدفع ثانية.
+
+**علّق طلب العميل وانتظر.** ضعه في حالة خاصة، مثل `unresolved`، تمنع بدء محاولة دفع جديدة. لا تُلغِه. ثم يأتي الحسم من أحد هذه الطرق:
+
+- يصل إشعار <bdi>webhook</bdi>، وفيه المرجع `reference`.
+- تجد العملية بنفسك، إذا كان المزوّد يتيح البحث:
+
+```js
+const found = await payments.findByReference({ provider: error.provider, reference: order.reference });
+```
+
+- ينظر شخص في لوحة تحكم المزوّد. هذا هو الطريق الوحيد مع بقية المزوّدين، و`findByReference` معهم ترمي `unsupported_operation`.
+
+**ثم قرر.** إذا كانت العملية موجودة فأكمل بها. ولا تبدأ من جديد إلا بعد أن تمر بضع دقائق وتؤكد لوحة تحكم المزوّد أن شيئًا لم يحدث، وعندئذ استخدم مفتاح `idempotencyKey` **جديدًا**. المفتاح القديم يبقى مغلقًا. ولا يكفي أن تعود `findByReference` دون نتيجة.
+
+## أي الطلبات أكثر خطرًا
+
+ضياع جواب `create` مع صفحة دفع يستضيفها المزوّد هو الحالة الأخف. لم يرَ أي عميل تلك الصفحة، فلا يمكن أن يكون أحد قد دفع فيها. ومع ذلك تنتظر، لأن العملية ربما وُجدت وقد يصلك إشعار عنها.
+
+الأمر مختلف في الاستدعاءات التي تنقل المال بنفسها:
+
+| ضاع جواب | ما قد يكون حدث |
+| --- | --- |
+| `chargeSavedCard` | خُصم المبلغ من البطاقة دون حضور العميل |
+| `capture` | أُخذ المبلغ المحجوز |
+| `refund` | رُدّ المبلغ إلى العميل |
+
+استرداد ثانٍ بعد جواب ضائع يعني أنك دفعت للعميل مرتين، ومن الصعب أن تستعيد المبلغ. في المثال التالي يضيع جواب طلب استرداد، والأجوبة معدّة مسبقًا مكان المزوّد.
+
+```js file=lost-refund.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+import { fakeFetch } from 'bridrail-fintech/testing';
+
+// Prepared answers: the payment is read, then the answer to the refund is lost.
+const paid = { json: { id: 'inv-1', status: 'paid', metadata: { reference: 'order-1023' }, payments: [{ id: 'pay-1', status: 'paid', amount: 15000, currency: 'SAR' }] } };
+const fetch = fakeFetch(paid, { error: 'timeout' });
+const payments = new Payments({ provider: 'moyasar', credentials: { secretKey: 'sk_test_example' }, fetch });
+const refund = { paymentId: 'moyasar:inv_inv-1', amount: 5000, idempotencyKey: 'order-1023/refund-1' };
+
+for (const attempt of ['first call', 'same key again']) {
+  try {
+    await payments.refund(refund);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(`${attempt}: ${error.code}, requests sent so far: ${fetch.calls.length}`);
+  }
+}
+```
+
+```text
+first call: ambiguous_outcome, requests sent so far: 2
+same key again: ambiguous_outcome, requests sent so far: 2
+```
+
+أرسل الاستدعاء الأول طلبين: واحدًا لقراءة العملية وواحدًا لردّ المبلغ. ولم يرسل التكرار شيئًا. ويُحسب الاسترداد منفّذًا حتى ينظر شخص في لوحة التحكم ويقول ما حدث، بالدالة `resolveRefund`. الخطوات في [الاسترداد](/docs/refunds).
+
+## علامات أخرى على نتيجة مجهولة
+
+- **الحالة `unknown`.** أجاب المزوّد بكلمة لا تعرفها الوصلة. لا تسلّم الطلب ولا تخصم مرة أخرى. وترفض `capture` و`void` و`refund` العمل على هذه الحالة.
+- **أعاد `create` عملية حالتها `unknown`.** قبل المزوّد شيئًا ووصفه وصفًا غير واضح. عاملها معاملة الجواب الضائع.
+- **`provider_error`.** تعذّرت قراءة جواب. افحص العملية قبل أي خطوة أخرى، مهما كانت قيمة `outcome`.
+- **`idempotency_in_progress` لا ينتهي.** الأرجح أن التطبيق الذي بدأ الاستدعاء توقف. بعد خمس دقائق يعطي المفتاح نفسه `ambiguous_outcome`.
+- **خطأ ليس من النوع `PaymentError`.** فشل شيء لا تعرفه الحزمة. عامله على أنه مجهول.
+
+## أعطِ الجواب البطيء وقتًا كافيًا
+
+مهلة الطلب الواحد 20 ثانية (`timeoutMs`). وعلى منصات الدوال السحابية، إذا أوقفت المنصة الدالة قبل ذلك ضاع الجواب، فأعطِ الدالة وقتًا أطول من ضعف `timeoutMs`، لأن المزوّد الذي يتعرف على التكرار يُسأل مرة ثانية. ولا تقصّر `timeoutMs` إلى ثوانٍ قليلة، لأن كل عملية بطيئة ستصبح عندئذ عملية مجهولة.
+
+## جرّبها بنفسك
+
+تستطيع إحداث هذه الحالة متى شئت. مع المزوّد `mock` يضيع جواب كل مبلغ ينتهي بالرقم `92`. وفي دليل [اختبر التحويل عند العطل](/guides/safe-failover) اختبار يفشل إذا جرّب الكود مزوّدًا ثانيًا في غير موضعه.

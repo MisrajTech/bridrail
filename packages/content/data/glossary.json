@@ -1,0 +1,197 @@
+{
+  "note": "One Arabic term for each idea. Keep the Latin form where the table says so.",
+  "terms": [
+    {
+      "en": "provider",
+      "ar": "مزوّد",
+      "plural": "مزوّدون / مزوّدين"
+    },
+    {
+      "en": "connector",
+      "ar": "وصلة",
+      "plural": "وصلات"
+    },
+    {
+      "en": "payment",
+      "ar": "عملية دفع",
+      "plural": "عمليات دفع"
+    },
+    {
+      "en": "failover",
+      "ar": "التحويل عند العطل"
+    },
+    {
+      "en": "routing",
+      "ar": "التوجيه"
+    },
+    {
+      "en": "retry",
+      "ar": "إعادة المحاولة"
+    },
+    {
+      "en": "idempotency key",
+      "ar": "مفتاح منع التكرار",
+      "keep": "idempotencyKey"
+    },
+    {
+      "en": "webhook",
+      "ar": "إشعار webhook",
+      "keep": "webhook"
+    },
+    {
+      "en": "unknown outcome",
+      "ar": "نتيجة مجهولة",
+      "keep": "ambiguous_outcome"
+    },
+    {
+      "en": "declined",
+      "ar": "مرفوضة",
+      "keep": "declined"
+    },
+    {
+      "en": "refund",
+      "ar": "استرداد"
+    },
+    {
+      "en": "capture",
+      "ar": "تحصيل المبلغ المحجوز",
+      "keep": "capture"
+    },
+    {
+      "en": "authorize",
+      "ar": "حجز المبلغ",
+      "keep": "authorize"
+    },
+    {
+      "en": "void",
+      "ar": "إلغاء الحجز",
+      "keep": "void"
+    },
+    {
+      "en": "minor units",
+      "ar": "أصغر وحدة في العملة"
+    },
+    {
+      "en": "gateway (ours)",
+      "ar": "البوابة"
+    },
+    {
+      "en": "checkout",
+      "ar": "صفحة الدفع"
+    },
+    {
+      "en": "sandbox",
+      "ar": "بيئة الاختبار",
+      "keep": "sandbox"
+    },
+    {
+      "en": "agent",
+      "ar": "وكيل",
+      "plural": "وكلاء"
+    },
+    {
+      "en": "grant",
+      "ar": "إذن",
+      "plural": "أذونات"
+    },
+    {
+      "en": "audit log",
+      "ar": "سجلّ التدقيق"
+    },
+    {
+      "en": "library / SDK",
+      "ar": "حزمة التطوير",
+      "keep": "SDK"
+    },
+    {
+      "en": "Available / Experimental / Planned",
+      "ar": "متاح / تجريبي / مخطّط له"
+    },
+    {
+      "en": "acquirer",
+      "ar": "البنك المستحوذ"
+    },
+    {
+      "en": "circuit breaker",
+      "ar": "قاطع الدائرة"
+    },
+    {
+      "en": "conformance suite",
+      "ar": "اختبارات التوافق"
+    },
+    {
+      "en": "code",
+      "ar": "الكود",
+      "note": "Masculine. Not شيفرة."
+    },
+    {
+      "en": "call (of a function)",
+      "ar": "استدعاء",
+      "plural": "استدعاءات",
+      "note": "Not نداء."
+    },
+    {
+      "en": "answer (from a provider)",
+      "ar": "جواب",
+      "plural": "أجوبة",
+      "note": "Not ردّ, which means refund here."
+    },
+    {
+      "en": "prepared answers",
+      "ar": "أجوبة معدّة مسبقًا"
+    },
+    {
+      "en": "lost answer",
+      "ar": "جواب ضائع"
+    },
+    {
+      "en": "caller",
+      "ar": "المستدعي",
+      "note": "Not صاحب الطلب, which reads as the buyer."
+    },
+    {
+      "en": "order",
+      "ar": "طلب العميل",
+      "note": "طلب الشراء where it stands beside an HTTP request."
+    },
+    {
+      "en": "request (HTTP)",
+      "ar": "طلب",
+      "note": "طلب HTTP where it could be read as an order."
+    },
+    {
+      "en": "fulfil",
+      "ar": "تسليم الطلب",
+      "note": "Not تنفيذ الطلب, which means processing a request."
+    },
+    {
+      "en": "release candidate",
+      "ar": "نسخة مرشّحة"
+    },
+    {
+      "en": "candidate (routing)",
+      "ar": "مرشّح",
+      "plural": "مرشّحون"
+    },
+    {
+      "en": "pay later",
+      "ar": "الدفع الآجل"
+    },
+    {
+      "en": "payouts",
+      "ar": "التحويلات الصادرة"
+    },
+    {
+      "en": "floating point",
+      "ar": "فاصلة عائمة"
+    },
+    {
+      "en": "genuine webhook",
+      "ar": "إشعار صحيح"
+    },
+    {
+      "en": "lasting store",
+      "ar": "مخزن دائم"
+    }
+  ]
+}

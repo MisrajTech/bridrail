@@ -1,0 +1,239 @@
+---
+title: الأخطاء
+description: رموز الأخطاء السبعة عشر في جدول واحد. ما حدث، وهل يُحتمل أن المال انتقل، وما تفعله. ابدأ بالحقل outcome ثم اقرأ الرمز.
+seoTitle: رموز أخطاء الدفع وما تفعله مع كل منها | Bridrail
+status: Available
+sources: [src/errors.ts, src/contract.ts, src/http.ts, src/client.ts, src/engine.ts, docs/operations.md, src/gateway/server.ts]
+updated: 2026-12-24
+---
+على خطأ الدفع أن يجيب عن سؤال واحد قبل أي سؤال: هل يُحتمل أن المال انتقل؟ الجواب هنا حقل في الخطأ نفسه. كل فشل من النوع `PaymentError`، وله رمز ثابت `code` وأثر `outcome`. إذا كان `outcome` هو `unknown` فربما انتقل المال، وعليك أن تعرف ما حدث قبل أي خطوة أخرى. وإذا كان `not_processed` فالمزوّد لم ينفّذ هذا الطلب، والرمز يخبرك بما تصلحه.
+
+## دالة واحدة لكل فشل
+
+```js file=handle-errors.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock', sleep: async () => {} });
+
+const checking = 'we are checking your payment, please do not pay again';
+
+/** What a shop does with each kind of failure. */
+async function startPayment(order) {
+  try {
+    const payment = await payments.create({ ...order, idempotencyKey: `${order.reference}/try-1` });
+    if (payment.nextAction?.url) return { show: 'payment page', url: payment.nextAction.url };
+    return { show: checking }; // created, but not in a state the customer can use
+  } catch (error) {
+    const unclear = !isPaymentError(error) || error.outcome === 'unknown' || ['provider_error', 'idempotency_in_progress'].includes(error.code);
+    if (unclear) {
+      console.log('for the logs:', error.code, error.message);
+      return { show: checking };
+    }
+    if (error.code === 'declined') return { show: 'the payment was refused, try another way to pay' };
+    if (error.retryable) return { show: 'payments are unavailable for a moment, nothing was charged' };
+    console.log('for the logs:', error.code, error.message); // yours to fix, not the customer's
+    return { show: 'something went wrong, nothing was charged' };
+  }
+}
+
+for (const amount of [15000, 15092, 15091, -1]) {
+  const { show } = await startPayment({ amount, currency: 'SAR', reference: `order-${amount}` });
+  console.log(amount, show);
+}
+```
+
+```text
+15000 payment page
+for the logs: ambiguous_outcome mock: gave no answer (mock)
+15092 we are checking your payment, please do not pay again
+15091 payments are unavailable for a moment, nothing was charged
+for the logs: invalid_request amount must be a positive whole number of minor units (15000 for SAR 150.00), got -1
+-1 something went wrong, nothing was charged
+```
+
+أهم شرط في هذه الدالة هو الأول. أبقه فوق كل ما عداه.
+
+ويشمل هذا الفحص ما لا ينتبه إليه الجميع. فالخطأ الذي ليس من النوع `PaymentError` لا يثبت شيئًا عن المال. وهناك رمزان قيمة `outcome` فيهما `not_processed` ومع ذلك ربما انتقل المال: `idempotency_in_progress` لأن الاستدعاء الأول ما زال يعمل، و`provider_error`.
+
+## ما يخبرك به الخطأ
+
+| الحقل | المعنى |
+| --- | --- |
+| `code` | واحد من الرموز السبعة عشر أدناه |
+| `outcome` | `not_processed` أو `unknown` |
+| `retryable` | `true` إذا أمكن إرسال الطلب نفسه من جديد دون خطر وكان نجاحه محتملًا |
+| `message` | لسجلاتك. حُذفت منه بيانات الدخول وأرقام البطاقات |
+| `nextStep` | ما تفعله، في جملة أو جملتين بالإنجليزية |
+| `provider` و`operation` | أين حدث |
+| `providerCode` و`httpStatus` | ما قاله المزوّد، إذا عُرف |
+| `missing` | حقول يحتاجها المزوّد في الطلب |
+| `attempts` | سبب لكل مزوّد جُرّب أو استُبعد. لا يظهر هذا الحقل إذا لم يبقَ إلا مزوّد واحد يمكن إرسال الطلب إليه، حتى لو استُبعد غيره قبله |
+| `retryAfterMs` | المدة التي يطلب المزوّد أن تنتظرها |
+
+اعرض للعميل كلامًا تكتبه أنت. نص `message` مكتوب للمطوّرين.
+
+## الرموز السبعة عشر، مرتبة بما على المحك
+
+| الرمز | <bdi>HTTP</bdi> | هل يُحتمل أن المال انتقل؟ | ما تفعله |
+| --- | --- | --- | --- |
+| [`ambiguous_outcome`](#ambiguous_outcome) | 504 | **نعم** | اعرف ما حدث، ولا تكرر |
+| [`provider_error`](#provider_error) | 502 | تحقق | اقرأ العملية أولًا |
+| [`idempotency_in_progress`](#idempotency_in_progress) | 409 | لا يُعرف بعد | انتظر ثم اسأل بالمفتاح نفسه |
+| [`declined`](#declined) | 402 | لا | اعرض طريقة دفع أخرى |
+| [`provider_unavailable`](#provider_unavailable) | 503 | لا | حاول لاحقًا |
+| [`rate_limited`](#rate_limited) | 429 | لا | انتظر ثم حاول |
+| [`invalid_request`](#invalid_request) | 400 | لا | صحّح الطلب |
+| [`unsupported_operation`](#unsupported_operation) | 422 | لا | استخدم مزوّدًا آخر أو طريقة أخرى |
+| [`no_route`](#no_route) | 422 | لا | اقرأ `attempts` |
+| [`not_found`](#not_found) | 404 | لا | راجع المعرّف |
+| [`idempotency_conflict`](#idempotency_conflict) | 409 | ليس بهذا الاستدعاء | استخدم مفتاحًا جديدًا للطلب الجديد |
+| [`configuration_error`](#configuration_error) | 500 | لا | أصلح الإعدادات |
+| [`authentication_error`](#authentication_error) | 502 | لا | صحّح المفاتيح |
+| [`invalid_webhook`](#invalid_webhook) | 401 | لا | تجاهل المحتوى |
+| [`permission_denied`](#permission_denied) | 403 | لا | راجع من وضع السياسة |
+| [`limit_exceeded`](#limit_exceeded) | 403 | لا | توقف |
+| [`approval_required`](#approval_required) | 403 | لا | أعطِ الطلب لشخص يوافق عليه |
+
+عمود <bdi>HTTP</bdi> هو ما تجيب به البوابة ودوال الإشعارات.
+
+## `ambiguous_outcome`
+
+**ما حدث.** أُرسل طلب يغيّر شيئًا ولم يرجع جواب يمكن قراءته: انتهت المهلة، أو انقطع الاتصال، أو جاء <bdi>HTTP 5xx</bdi>، أو نص غير مفهوم. ويظهر الرمز أيضًا إذا كررت مفتاحًا انتهت محاولته الأولى هكذا.
+
+**هل يُحتمل أن المال انتقل؟** نعم.
+
+**ما تفعله.** لا تكرر الاستدعاء بمفتاح جديد، ولا تستخدم مزوّدًا آخر. أخبر العميل أنك تتحقق. انتظر الإشعار، أو ابحث بـ `findByReference` إذا كان المزوّد يتيحها، أو انظر في لوحة التحكم. الخطوات كاملة في [منع الخصم مرتين](/docs/unknown-outcomes).
+
+## `provider_error`
+
+**ما حدث.** تعذّرت قراءة جواب المزوّد، أو كانت حالة العملية عنده `unknown` فرفضت `capture` أو `void` أو `refund` أن تكمل.
+
+**هل يُحتمل أن المال انتقل؟** تعامل معه على أنه ممكن. كثيرًا ما تكون قيمة `outcome` مع هذا الرمز `not_processed`، لأن أي تغيير لم يُرسل. لكن وضع العملية نفسها ما زال غير واضح.
+
+**ما تفعله.** اقرأ العملية بـ `retrieve`. وإذا بقيت حالتها `unknown`، فانظر في لوحة التحكم.
+
+## `idempotency_in_progress`
+
+**ما حدث.** استدعاء آخر بالمفتاح نفسه يعمل في هذه اللحظة. ومع الإشعارات يعني أن الحدث نفسه يُعالج الآن.
+
+**هل يُحتمل أن المال انتقل؟** لا يُعرف حتى ينتهي الاستدعاء الأول.
+
+**ما تفعله.** انتظر ثواني قليلة، ثم أرسل الطلب نفسه بالمفتاح نفسه، فتحصل على النتيجة الأولى. إذا لم ينتهِ خلال خمس دقائق، فقد توقف التطبيق الذي بدأه، ويصبح الجواب `ambiguous_outcome`.
+
+## `declined`
+
+**ما حدث.** رفض البنك أو المزوّد العملية. مع البطاقات لا يُرمى هذا خطأً في العادة، بل تكون حالة العملية `failed` وفيها `failure.code` بقيمة `declined`. ويُرمى عندما يأتي الرفض فورًا، كأن ترفض تابي طلبًا، أو يرفض مزوّد استردادًا.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** لا تكرره كما هو. دع العميل يستخدم بطاقة أخرى أو طريقة أخرى، بمفتاح جديد. ولا ترسل الحزمة عملية مرفوضة إلى مزوّد آخر أبدًا.
+
+## `provider_unavailable`
+
+**ما حدث.** تعذّر الوصول إلى المزوّد، أو لم يأتِ جواب لاستدعاء يقرأ فقط. وتكون الحزمة قد حاولت حتى ثلاث مرات. ويظهر الرمز أيضًا إذا أوقف قاطع الدائرة المزوّد الوحيد.
+
+**هل يُحتمل أن المال انتقل؟** لا. مع الاستدعاء الذي يغيّر شيئًا يعني هذا الرمز أن الطلب لم يصل أصلًا.
+
+**ما تفعله.** أرسل الطلب نفسه لاحقًا. وإذا كان عندك مزوّد ثانٍ، فقد جرّبه `create` بالفعل.
+
+## `rate_limited`
+
+**ما حدث.** أجاب المزوّد بـ 429. انتظرت الحزمة وحاولت من جديد، إلا إذا طلب المزوّد أكثر من 5 ثوانٍ.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** انتظر مدة `retryAfterMs` إن وُجدت، ثم أرسل الطلب نفسه. وإذا تكرر كثيرًا، فابحث عن حلقة تستدعي `retrieve`.
+
+## `invalid_request`
+
+**ما حدث.** في الطلب خطأ. اكتشفته الحزمة قبل الإرسال، أو رفضه المزوّد بجواب <bdi>4xx</bdi>. من الأسباب الشائعة مبلغ فيه كسر، وعنوان دون `https://`، وحقل ناقص عن العميل، واسترداد أكبر مما تبقى. ويظهر هذا الرمز أيضًا إذا وُجد رقم بطاقة في أي نص من الطلب.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** اقرأ `message` و`missing`، وصحّح الطلب، ثم أرسله.
+
+## `unsupported_operation`
+
+**ما حدث.** هذا المزوّد لا يستطيع ذلك. مثل الاسترداد الجزئي مع <bdi>Thawani</bdi>، أو `retrieveRefund` مع <bdi>Moyasar</bdi>، أو عملة لا يقبلها المرشّح الوحيد.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** انظر في `describe(provider)` لتعرف ما يستطيعه، ثم اختر مزوّدًا آخر، أو نفّذ الأمر من لوحة التحكم.
+
+## `no_route`
+
+**ما حدث.** لا يستطيع أي مزوّد ضبطته أن يأخذ هذه العملية. وإذا كان المرشّح واحدًا حصلت على رمز أدق بدلًا منه.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** اقرأ `attempts`، ففيها سبب لكل مزوّد، مثل «<bdi>does not take KWD</bdi>». والأسباب مشروحة في [التوجيه](/docs/routing).
+
+## `not_found`
+
+**ما حدث.** لا يعرف المزوّد هذه العملية أو هذا الاسترداد.
+
+**هل يُحتمل أن المال انتقل؟** ليس بهذا الاستدعاء.
+
+**ما تفعله.** استخدم المعرّف كما عاد إليك، وفي أوله اسم المزوّد. وإذا كان صحيحًا، فتأكد أنك في البيئة نفسها وبالحساب نفسه. عملية بيئة الاختبار لا وجود لها في الإنتاج.
+
+## `idempotency_conflict`
+
+**ما حدث.** استُخدم هذا المفتاح من قبل لطلب بتفاصيل أخرى.
+
+**هل يُحتمل أن المال انتقل؟** ليس بهذا الاستدعاء. لكن الاستدعاء الأول بهذا المفتاح ربما نجح.
+
+**ما تفعله.** للمحاولة الجديدة استخدم مفتاحًا جديدًا. وإن قصدت تكرار الطلب الأول، فابحث عما اختلف. كثيرًا ما يكون وقتًا أو نصًا يتغير في كل تشغيل.
+
+## `configuration_error`
+
+**ما حدث.** مفتاح ناقص أو شكله غير صحيح، أو اسم مزوّد غير معروف، أو مفتاح اختبار في الإنتاج، أو سياسة أو مجلد حالة لا يمكن قراءته.
+
+**هل يُحتمل أن المال انتقل؟** لا. لم يُرسل شيء.
+
+**ما تفعله.** أصلح ما تسميه الرسالة. ويجد `npx bridrail-fintech doctor` معظم هذه المشكلات قبل أن يجدها عميل.
+
+## `authentication_error`
+
+**ما حدث.** أجاب المزوّد بـ 401 أو 403.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** صحّح بيانات الدخول. لا تفيد إعادة المحاولة، ولا تنتقل الحزمة إلى مزوّد آخر، فتتوقف كل العمليات عبر هذا المزوّد. ضع تنبيهًا على هذا الخطأ.
+
+## `invalid_webhook`
+
+**ما حدث.** لا يطابق دليل الإشعار محتواه، أو أن النص ليس <bdi>JSON</bdi>.
+
+**هل يُحتمل أن المال انتقل؟** لا. ولا يُصدَّق شيء مما في الإشعار.
+
+**ما تفعله.** تجاهل المحتوى وأجب بـ 401. وإذا رُفضت إشعارات صحيحة، فالسرّ خطأ أو أن شيئًا غيّر النص في الطريق. انظر [إشعارات <bdi>webhook</bdi>](/docs/webhooks).
+
+## `permission_denied`
+
+**ما حدث.** لا يسمح إذن المستدعي بهذه العملية أو هذا المزوّد أو هذا المرجع أو هذه البيئة، أو انتهت مدة الإذن. الأذونات موجودة في البوابة و<bdi>MCP</bdi> وسطر الأوامر فقط.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** توقف. لا يجوز للوكيل أن يبحث عن طريقة للالتفاف على المنع. ويستطيع شخص أن يغيّر السياسة.
+
+## `limit_exceeded`
+
+**ما حدث.** تجاوزت العملية حد المبلغ للعملية الواحدة، أو حد اليوم، أو عدد العمليات، أو ليس في الإذن حد لهذه العملة.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** توقف. لا تقسّم العملية إلى مبالغ أصغر. ويستطيع شخص أن يرفع الحد.
+
+## `approval_required`
+
+**ما حدث.** المبلغ أعلى مما يجوز للمستدعي أن ينفقه وحده، أو أُرسلت موافقة لا تطابق الطلب أو انتهت مدتها.
+
+**هل يُحتمل أن المال انتقل؟** لا.
+
+**ما تفعله.** أعطِ `approvalRequest` لشخص يوقّعه بالأمر `npx bridrail-fintech approve`. ثم أرسل الطلب نفسه ومعه `approval` بقيمة الرمز. الخطوات في [الدفع عبر مساعد ذكي](/docs/agents).
+
+## رموز لا توجد إلا في البوابة
+
+تجيب البوابة عن بعض أخطاء <bdi>HTTP</bdi> نفسها برموز خاصة: `unauthorized` (401) و`origin_not_allowed` (403) و`not_found` (404) للمسار غير المعروف، و`invalid_json` (400) و`body_too_large` (413) و`too_many_requests` (429). في كل هذه الحالات لم يُرسل شيء إلى مزوّد. أما `internal_error` (500) فأثره `unknown`، فعامله مثل `ambiguous_outcome`.
+
+الرموز جزء من الواجهة العامة. وقد تُضاف رموز جديدة في إصدار فرعي، فاترك في الكود فرعًا افتراضيًا لما لا تعرفه.

@@ -1,0 +1,141 @@
+---
+title: استقبل إشعارات webhook
+description: ابنِ مسارًا يميّز الإشعار الصحيح من المكرر والمزوّر، ويجيب بحيث يعيد المزوّد الإرسال إذا فشل الكود عندك.
+seoTitle: استقبال إشعارات webhook للدفع في Node.js | Bridrail
+status: Available
+sources: [src/web.ts, src/client.ts, examples/express.mjs, examples/fastify.mjs, docs/frameworks.md, docs/webhooks.md]
+updated: 2026-12-24
+---
+أربعة إشعارات تطرق بابك: واحد صحيح، والإشعار نفسه مرة ثانية، وحدث جديد عن العملية نفسها، ورابع مزوّر. في هذا الدليل تبني المسار الذي يعامل كلًا منها كما يستحق، وتراه يفعل ذلك على جهازك، ثم تربط به مزوّدًا حقيقيًا. وهذا المسار هو ما يسجّل الطلب على أنه مدفوع إذا دفع العميل وأغلق المتصفح.
+
+## 1. اكتب المسار واختبره
+
+احفظ هذا باسم `webhook-server.mjs`. يمثّل الجزء الأخير المزوّد: يوقّع إشعارًا كما يوقّعه المزوّد التجريبي، ويرسل أربعة إشعارات.
+
+```js file=webhook-server.mjs run
+import { createServer } from 'node:http';
+import { Payments, isPaid } from 'bridrail-fintech';
+import { signMockWebhook } from 'bridrail-fintech/testing';
+import { webhookHandler } from 'bridrail-fintech/web';
+
+const payments = new Payments({ provider: 'mock' });
+const orders = new Map([['1002', { amount: 15000, currency: 'SAR', paid: false }]]); // your database
+
+/** The return page calls this too. */
+async function settleOrder(payment) {
+  const order = orders.get(payment.reference);
+  if (!order) throw new Error(`No order ${payment.reference}`); // the provider delivers again
+  if (order.paid) return; // another event, or the return page, was first
+  if (!isPaid(payment, order)) { // money came, but not this amount: nobody may pay again until a person has looked
+    order.unresolved = true;
+    return console.error('Tell a person:', payment.id);
+  }
+  order.paid = order.toShip = true; // one write. A worker ships, and clears toShip when it is done
+}
+
+const receive = webhookHandler(payments, async (event) => {
+  if (event.type !== 'payment.succeeded') return; // answered with 200: nothing to do
+  await settleOrder(event.payment);
+});
+
+const server = createServer((request, response) => {
+  if (request.method === 'POST' && request.url.startsWith('/webhooks/')) return receive(request, response);
+  return response.writeHead(404).end();
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const address = `http://127.0.0.1:${server.address().port}/webhooks/mock`;
+
+// The provider, for this example: a genuine delivery, the same one again, another event for the same payment, and a forged one.
+const { id: paymentId } = await payments.create({ amount: 15000, currency: 'SAR', reference: '1002', idempotencyKey: '1002/try-1' });
+const [first, another] = ['evt_1', 'evt_2'].map((id) => JSON.stringify({ id, paymentId }));
+for (const [body, headers] of [[first, signMockWebhook(first)], [first, signMockWebhook(first)], [another, signMockWebhook(another)], [first, { 'x-mock-signature': 'forged' }]]) {
+  const answer = await fetch(address, { method: 'POST', body, headers });
+  console.log(answer.status, JSON.stringify(await answer.json()));
+}
+console.log('paid:', orders.get('1002').paid, 'to ship:', orders.get('1002').toShip);
+server.closeAllConnections();
+server.close();
+```
+
+نفّذ `node webhook-server.mjs`:
+
+```text
+200 {"received":true,"duplicate":false}
+200 {"received":true,"duplicate":true}
+200 {"received":true,"duplicate":false}
+401 {"error":"invalid_webhook"}
+paid: true to ship: true
+```
+
+عولج الإشعار الأول. وعُرف أن الثاني هو الحدث نفسه، فلم تعمل دالتك. والثالث حدث جديد عن العملية نفسها، فعملت دالتك من جديد، ومنع فحص `order.paid` تسليم الطلب مرة ثانية. يرسل المزوّدون فعلًا أكثر من حدث لعملية واحدة، فلا تستغنِ عن هذا الفحص. وكان توقيع الرابع مزوّرًا فرُفض.
+
+## 2. اعرف ما يقوله كل جواب للمزوّد
+
+لكل طريقة تخرج بها دالتك نتيجة، لأن `webhookHandler` تحوّلها إلى جواب.
+
+| دالتك | الجواب | ما يفعله المزوّد |
+| --- | --- | --- |
+| تنتهي دون خطأ | 200 | يتوقف |
+| ترمي خطأ | 500 | يرسل من جديد لاحقًا |
+
+- **نوع آخر من الأحداث**: اخرج من الدالة، فلا شيء تفعله.
+- **لا يوجد طلب بهذا المرجع**: ارمِ خطأ. ربما سبق الإشعار الكتابة في قاعدة بياناتك، وسيجد الإرسال التالي الطلب. وإذا استمر الأمر، فيجب أن ينظر فيه شخص، لأن عميلًا دفع مقابل شيء لا تعرفه.
+- **مدفوع، لكن ليس بهذا المبلغ**: سجّل الطلب معلّقًا حتى لا يدفع العميل من جديد، وأخبر شخصًا، ثم اخرج. إرساله من جديد لا يغيّر شيئًا.
+- **مدفوع**: احفظ ثم اخرج، ولا تسلّم الطلب هنا. لو فشل التسليم بعد تسجيل الدفع، لوجد الإرسال التالي طلبًا مدفوعًا ولم يفعل شيئًا، فلا يخرج الطلب أبدًا. لذلك اكتب «مدفوع» و«ينتظر التسليم» معًا في كتابة واحدة، ودع مهمة مستقلة تسلّم الطلبات وترسل البريد من هذه القائمة.
+
+## 3. ضعه في إطار العمل عندك
+
+**<bdi>Next.js</bdi> و<bdi>Hono</bdi> و<bdi>SvelteKit</bdi> و<bdi>Remix</bdi> و<bdi>Astro</bdi>** تستخدم `webhookRoute`:
+
+```ts
+// app/api/webhooks/[provider]/route.ts
+import { webhookRoute } from 'bridrail-fintech/web';
+import { payments, settleOrder } from '@/lib/payments';
+
+export const POST = webhookRoute(payments, async (event) => {
+  if (event.type === 'payment.succeeded' && event.payment) await settleOrder(event.payment);
+});
+```
+
+الدالة `settleOrder` هي دالتك من الخطوة 1. استدعها من صفحة الرجوع أيضًا، ليُسجَّل الدفع في مكان واحد مهما كان الأسبق.
+
+**<bdi>Express</bdi>**: ضع المسار قبل أي محلل للنص.
+
+```js
+app.post('/webhooks/:provider', webhookHandler(payments, onEvent)); // first
+app.use(express.json()); // then
+```
+
+**<bdi>NestJS</bdi>**: أنشئ التطبيق بـ `NestFactory.create(AppModule, { rawBody: true })`، ومرّر الطلب والجواب إلى الدالة.
+
+**<bdi>Fastify</bdi>**: احذف محللات المحتوى في نطاق خاص، ثم مرّر `request.raw` و`reply.raw` بعد `reply.hijack()`.
+
+إذا عمل محلل قبلها، لم تستطع الدالة التحقق من التوقيع. تجيب عندئذ 500 مع `body_already_parsed`، وتكتب السبب في سجلك.
+
+## 4. ذاكرة واحدة لخادمين
+
+يتذكر الكائن الأحداث المعالجة في `store`، وهو ذاكرة خادم واحد ما لم تغيّره. فإذا كان عندك خادمان، فقد تُعالج نسختان من الحدث نفسه. مرّر مخزنًا مشتركًا كما تشرح صفحة [منع التكرار](/docs/idempotency)، واجعل الكتابة نفسها آمنة أيضًا:
+
+```sql
+UPDATE orders SET paid_at = now(), to_ship = true WHERE reference = $1 AND paid_at IS NULL;
+```
+
+تأخذ المهمة الطلبات التي فيها `to_ship`، وتمسح العلامة بعد التسليم. عندئذ لا يضر حدث ثانٍ عن العملية نفسها، ولا إشعار يصل بعد أيام. وليست هذه حالة نادرة: ينسى الكائن الحدث بعد 24 ساعة، فإذا تكرر الإشعار بعدها عملت دالتك من جديد.
+
+## 5. اربط مزوّدًا حقيقيًا
+
+1. اضبط سرّ الإشعارات، مثل `MOYASAR_WEBHOOK_SECRET`. يذكر `npx bridrail-fintech providers <id>` اسم المتغير إن وُجد.
+2. أخبر المزوّد بالعنوان. بعضهم يأخذه مع كل عملية، وبعضهم يريده في لوحة التحكم. والجدول في [إشعارات <bdi>webhook</bdi>](/docs/webhooks) يبيّن ذلك.
+3. أثناء التطوير استخدم نفقًا، لأن المزوّد لا يستطيع الوصول إلى `localhost`.
+4. نفّذ عملية في بيئة الاختبار، وأغلق المتصفح في صفحة الدفع بعد أن تدفع، ثم راقب الطلب وهو يصبح مدفوعًا.
+
+<Note>
+إذا رُفض أول إشعار صحيح بالخطأ `invalid_webhook`، فراجع السرّ أولًا. ثم تأكد أن شيئًا لا يغيّر النص في طريقه إلى تطبيقك، مثل محلل <bdi>JSON</bdi> أو وسيط يعيد كتابته.
+</Note>
+
+## 6. تدرّب على حالات الفشل
+
+- **قاعدة بياناتك متوقفة.** ترمي دالتك خطأ، ويكون الجواب 500، ويصل الحدث من جديد. تأكد أن هذا يحدث.
+- **يصل الحدث قبل رجوع العميل أو بعده.** يجب أن تنتهي الحالتان بطلب واحد مدفوع.
+- **يصل حدث قديم متأخرًا.** لا يجوز أن يعيد `payment.pending` فتح الطلب بعد `payment.succeeded`.
+- **لا يصل الإشعار أبدًا.** يحدث هذا أيضًا. وفي دليل [طابق عمليات الدفع](/guides/reconcile) المهمة التي تجد هذه الطلبات.

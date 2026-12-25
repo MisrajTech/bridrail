@@ -1,0 +1,169 @@
+---
+title: Take your first payment
+description: Build a small shop in one file. It creates a payment from an order, sends the customer to pay, and marks the order as paid only when it is.
+seoTitle: Take a first payment in Node.js, step by step | Bridrail
+status: Available
+sources: [examples/node-server.mjs, src/client.ts, src/connectors/mock.ts, docs/providers.md]
+updated: 2026-12-24
+---
+Taking a payment is the easy half. The hard half is knowing that it was taken, and that nobody will be charged for it again. In this guide you build a shop in one file that gets both halves right, with nothing but Node.js and the library. It takes an order, starts a payment, sends the customer to the payment page, and marks the order as paid when the provider confirms it. It needs no account.
+
+You need the library installed, as in the [quickstart](/docs/quickstart).
+
+## 1. Write the shop
+
+Save this as `shop.mjs`:
+
+```js file=shop.mjs run
+import { createServer } from 'node:http';
+import { Payments, isPaid, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: process.env.PAYMENT_PROVIDER ?? 'mock' });
+const orders = new Map([['1001', { amount: 15000, currency: 'SAR', attempt: 1, paid: false }]]); // your database
+const checking = 'We are checking your payment. Please do not pay again.';
+let shopUrl;
+
+/** The only place that marks an order as paid. The webhook will use it too. */
+function settleOrder(order, payment) {
+  if (order.paid || payment.status !== 'succeeded') return order.paid;
+  if (!isPaid(payment, order)) { // money came, but not this amount: nobody may pay again until a person has looked
+    order.unresolved = true;
+    console.error('Tell a person:', payment.id);
+  } else {
+    order.paid = order.toShip = true; // one write. A worker ships, and clears toShip when it is done
+    console.log('Ready to ship'); // happens once, whoever comes first
+  }
+  return order.paid;
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, shopUrl);
+  const reference = url.searchParams.get('order');
+  const order = orders.get(reference);
+  if (!order) return response.writeHead(404).end('No such order');
+  let creating = false;
+  try {
+    if (url.pathname === '/pay' && request.method === 'POST') {
+      if (order.paid) return response.end('This order is already paid.');
+      if (order.unresolved) return response.writeHead(409).end(checking);
+      if (order.paymentId) { // started before, so ask about that payment first
+        const before = await payments.retrieve(order.paymentId);
+        if (settleOrder(order, before)) return response.end('This order is already paid.');
+        if (order.unresolved) return response.writeHead(409).end(checking);
+        if (!['failed', 'canceled', 'expired'].includes(before.status)) return response.writeHead(303, { location: order.paymentPage }).end();
+        order.attempt += 1; // that attempt has ended
+      }
+      creating = true;
+      const payment = await payments.create({
+        amount: order.amount, currency: order.currency, reference, // from the order, never from the browser
+        returnUrl: `${shopUrl}/return?order=${reference}`,
+        idempotencyKey: `${reference}/try-${order.attempt}`,
+      });
+      order.paymentId = payment.id; // save both before the customer leaves
+      order.paymentPage = payment.nextAction?.url;
+      if (!order.paymentPage) throw new Error(`No payment page. The status is ${payment.status}`);
+      return response.writeHead(303, { location: order.paymentPage }).end();
+    }
+    if (url.pathname === '/return') {
+      if (order.unresolved) return response.end(checking);
+      const paid = order.paymentId ? settleOrder(order, await payments.retrieve(order.paymentId)) : false; // the address proves nothing, so ask
+      return response.end(paid ? 'Thank you. The order is paid.' : order.unresolved ? checking : 'We have not received the payment yet.');
+    }
+    return response.writeHead(404).end('Not found');
+  } catch (error) {
+    console.error(error.code, error.message);
+    const nothingCharged = creating && isPaymentError(error) && error.outcome === 'not_processed'
+      && !['idempotency_in_progress', 'provider_error'].includes(error.code);
+    if (creating && error.outcome === 'unknown') order.unresolved = true; // blocks a second payment until somebody knows
+    return response.writeHead(502).end(nothingCharged ? 'The payment could not be started. Nothing was charged.' : checking);
+  }
+});
+await new Promise((done) => server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', done));
+shopUrl = `http://127.0.0.1:${server.address().port}`;
+
+// A customer, for this example. Remove these lines to keep the shop running.
+const paid = await fetch(`${shopUrl}/pay?order=1001`, { method: 'POST', redirect: 'manual' });
+console.log(paid.status, new URL(paid.headers.get('location')).host);
+console.log(await (await fetch(`${shopUrl}/return?order=1001`)).text());
+console.log(await (await fetch(`${shopUrl}/pay?order=1001`, { method: 'POST' })).text());
+server.closeAllConnections();
+server.close();
+```
+
+Run `node shop.mjs`. The last lines play a customer who pays:
+
+```text
+303 mock.invalid
+Ready to ship
+Thank you. The order is paid.
+This order is already paid.
+```
+
+## 2. Six decisions that make it a shop
+
+**The amount comes from the order.** The browser sends only the order number. If it could send an amount, a customer could pay SAR 1.00 for anything.
+
+**The payment id is saved before the customer leaves.** If the browser never comes back, you still know which payment to ask about. In a real shop these lines are a write to your database. Do it before you answer with the redirect.
+
+**The return page asks.** The address `/return?order=1001` can be typed by anybody. `retrieve` asks the provider, and `isPaid` compares the status, the amount and the currency with the order.
+
+**The key names the attempt.** `1001/try-1` means that a double click on the pay button gives the same payment and the same page. The library remembers the key for 24 hours, and by default only until it restarts. So when an order already has a payment, the shop asks about that one first. It starts `1001/try-2` only when the first attempt has failed, was canceled or has expired. In a real shop, keep the id of the old attempt too.
+
+**One function marks the order as paid.** The return page calls `settleOrder`, and so will your webhook. It writes "paid" and "to ship" together, and a worker of yours ships what is on that list. If shipping happened right here and failed, the order would be paid and nobody would try again.
+
+**"Nothing was charged" is said only when it is certain.** That needs a `PaymentError` from `create` whose `outcome` is `not_processed`, and not one of the two codes that [Errors](/docs/errors) names. In every other case the customer reads "Please do not pay again", also when `retrieve` fails on the return page. After an unknown outcome the order is blocked until somebody knows.
+
+## 3. Keep it running and look at it
+
+Remove the last block, from the comment about the customer, set a port and start it:
+
+```sh
+PORT=3000 node shop.mjs
+```
+
+Send a payment request from another terminal:
+
+```sh
+curl -i -X POST "http://127.0.0.1:3000/pay?order=1001"
+curl "http://127.0.0.1:3000/return?order=1001"
+```
+
+The first answers with 303 and an address on `mock.invalid`. That page does not exist, because the mock provider has none. The second says that the order is paid, because the mock customer always pays.
+
+## 4. Break it before a customer does
+
+Change the order's amount and run it again.
+
+| Amount | `/pay` | `/return` |
+| --- | --- | --- |
+| `15001` | 303 | "We have not received the payment yet." The card was declined |
+| `15091` | 502, "Nothing was charged." | "We have not received the payment yet." |
+| `15092` | 502, "Please do not pay again." | "Please do not pay again." |
+
+With `15091` and `15092` the customer lines at the end stop with an error, because there is no page to go to. Run the shop as in step 3 and use `curl` for these two.
+
+The return page treats a declined card like a payment that is still open. In your shop, read `payment.status` and offer another try when it is `failed`, `canceled` or `expired`. [Payment lifecycle](/docs/lifecycle) lists what to do for each status.
+
+## 5. Use a real sandbox
+
+Set the provider and its test key. The file reads `PAYMENT_PROVIDER` already.
+
+```sh
+export PAYMENT_PROVIDER=moyasar
+export MOYASAR_SECRET_KEY=sk_test_...
+PORT=3000 node shop.mjs
+```
+
+Three things can differ from the mock provider:
+
+- **It may need more.** Many providers want the customer's name, email or phone. `npx bridrail-fintech providers <id>` lists what they insist on.
+- **It may not use a redirect.** The file assumes that `nextAction.type` is `redirect`. Amazon Payment Services wants a form, and HyperPay a script. See [core concepts](/docs/core-concepts).
+- **It may send the customer back with a POST.** iyzico and Al Rajhi Bank do. Let your return address accept GET and POST.
+
+If the sandbox refuses the payment, run `npx bridrail-fintech simulate` with the same details and hold the request against the provider's documentation.
+
+The return address has to be one that your own browser can open. `http://127.0.0.1:3000` works on your computer, but some providers insist on HTTPS.
+
+## 6. The customer who never comes back
+
+This shop notices a payment only when the customer returns. Many do not. Next, [handle webhooks](/guides/handle-webhooks), so that the provider tells you. After that, add a job that asks about orders that stay open, as in [reconcile payments](/guides/reconcile).

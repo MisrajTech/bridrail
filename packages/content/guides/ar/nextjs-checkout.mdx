@@ -1,0 +1,185 @@
+---
+title: صفحة دفع في Next.js
+description: خمسة ملفات صغيرة تعطي متجر Next.js صفحة دفع تعمل مع أي مزوّد ضبطته. والطلب نفسه هو ما يمنع عملية دفع ثانية.
+seoTitle: إضافة صفحة دفع إلى تطبيق Next.js | Bridrail
+status: Experimental
+sources: [packages/checkout/README.md, packages/checkout/src/server.ts, examples/store/lib/payments.ts, examples/store/simulator.mjs, src/testing/simulator.ts]
+updated: 2026-12-24
+---
+خمسة ملفات صغيرة، ويصبح الطلب في تطبيق <bdi>Next.js</bdi> شيئًا يستطيع العميل أن يدفع ثمنه. تأتي حزمة صفحة الدفع بالصفحة ومسار الخادم، وتأتي أنت بطلب يمكن العثور عليه وحفظه. وهذا الطلب نفسه هو ما يمنع خادمين من خصم ثمنه مرتين. وفي النهاية تدفع طلبًا أمام مزوّد للتدريب على جهازك، دون حساب.
+
+تحتاج إلى مشروع <bdi>Next.js</bdi> يستخدم <bdi>App Router</bdi> و<bdi>TypeScript</bdi>. بُني هذا المثال ونُفّذ الدفع فيه على <bdi>Next.js 16.5</bdi> و<bdi>React 19</bdi>، أمام مزوّد التدريب الذي تجده في الخطوة 6.
+
+## 1. ثبّت الحزمتين
+
+```sh
+npm install bridrail-fintech bridrail-fintech-checkout
+```
+
+تشرح صفحة [التثبيت](/docs/installation) من أين يأتي الملفان.
+
+## 2. الطلبات
+
+تحتاج صفحة الدفع من طلباتك إلى شيئين: أن تقرأ طلبًا، وأن تكتبه فقط إذا لم يكتبه أحد غيرك في هذه الأثناء. والحقل `version` هو ما يجعل الثاني ممكنًا. احفظ هذا باسم `lib/orders.ts`، وضع قاعدة بياناتك مكان `Map`:
+
+```ts
+import 'server-only';
+import type { Attempt, CheckoutStatus } from 'bridrail-fintech-checkout/server';
+
+export interface Order {
+  id: string; amount: number; currency: string; version: number;
+  status: CheckoutStatus; attempts: Attempt[]; paymentId?: string; refundNeeded: string[];
+}
+
+// Replace this Map with a table. `version` changes with every write.
+const memory = globalThis as unknown as { orders?: Map<string, Order> };
+const orders = (memory.orders ??= new Map());
+
+export const findOrder = async (id: string) => orders.get(id);
+
+export async function createOrder(amount: number, currency: string): Promise<Order> {
+  // Whoever has the number can open the order, so it must not be guessable.
+  const order: Order = { id: crypto.randomUUID(), amount, currency, version: 1, status: 'open', attempts: [], refundNeeded: [] };
+  orders.set(order.id, order);
+  return order;
+}
+
+/** UPDATE orders SET …, version = version + 1 WHERE id = … AND version = … */
+export async function updateOrder(id: string, version: number, change: Partial<Order>): Promise<boolean> {
+  const order = orders.get(id);
+  if (!order || order.version !== version) return false;
+  orders.set(id, { ...order, ...change, version: version + 1 });
+  return true;
+}
+```
+
+تضيع `Map` عند توقف التطبيق، ولا تتشاركها الخوادم. وُضعت هنا لتجرّب الدليل في دقائق.
+
+## 3. المدفوعات
+
+احفظ هذا باسم `lib/payments.ts`:
+
+```ts
+import 'server-only';
+import { Payments } from 'bridrail-fintech';
+import { simulatorFetch } from 'bridrail-fintech/testing';
+import { checkoutRoute, type CheckoutHandler } from 'bridrail-fintech-checkout/server';
+import { findOrder, updateOrder } from './orders';
+
+const url = process.env.PUBLIC_URL ?? 'http://localhost:3000';
+const practice = process.env.PAYMENT_SIMULATOR; // never set this in production
+
+let route: CheckoutHandler | undefined;
+/** Made on first use, so that `next build` needs no keys. */
+export const checkout = () => route ??= checkoutRoute(
+  new Payments(practice ? { fetch: simulatorFetch(practice) } : {}), // providers and keys come from the environment
+  {
+    url: `${url}/api/checkout`,
+    resultUrl: (id) => `${url}/orders/${id}`,
+    order: (id) => findOrder(id),
+    async save(id, { attempts, status, before, payment, paidAgain }, was) {
+      const written = await updateOrder(id, Number(was.version), {
+        attempts, status, paymentId: payment?.id,
+        refundNeeded: [...new Set([...(was.refundNeeded as string[]), ...(paidAgain ?? []).map((extra) => extra.id)])], // never forget one
+      });
+      if (!written) return false; // somebody else was faster: the checkout reads the order again
+      if (status === 'paid' && before !== 'paid') console.log('Fulfil order', id);
+      return true;
+    },
+  },
+);
+```
+
+- **لا يُذكر اسم أي مزوّد.** تحدد متغيرات البيئة من يستلم المال.
+- **تعيد `save` القيمة `false` إذا تأخرت.** هذا ما يمنع خادمين من بدء عمليتين لطلب واحد، فلا تحذفه.
+- **لا تسلّم الطلب إلا لحظة تحوله إلى مدفوع.** الشرط `before !== 'paid'` مهم، لأن `save` قد تُستدعى من جديد لطلب مدفوع. أضفه إلى قائمة «ينتظر التسليم» في الكتابة نفسها التي تحفظ `status`، ودع مهمة مستقلة تسلّمه. لو فشل التسليم هنا، لبقي الطلب مدفوعًا ولم يرسله أحد.
+- **في `refundNeeded`** العمليات التي جاءت زيادة على العملية المحسوبة. كلّف شخصًا بردّ مبالغها.
+
+رقم الطلب هنا معرّف عشوائي، فمن يملكه يستطيع أن يرى الطلب. أما إذا كانت أرقامك سهلة التخمين، فالدالة `order` تستلم معاملًا ثانيًا هو طلب <bdi>HTTP</bdi> القادم من متصفح العميل. تأكد به أن طلب الشراء يخص هذا العميل، وأعد `undefined` إن لم يكن كذلك.
+
+## 4. المسار
+
+احفظ هذا باسم `app/api/checkout/[...path]/route.ts`. يجيب عن كل ما تحتاج إليه الصفحة والمزوّد والعميل العائد.
+
+```ts
+import { checkout } from '@/lib/payments';
+
+export const GET = (request: Request) => checkout()(request);
+export const POST = GET;
+```
+
+## 5. الصفحة
+
+احفظ هذا باسم `app/orders/[id]/page.tsx`:
+
+```tsx
+import { notFound } from 'next/navigation';
+import { Checkout } from 'bridrail-fintech-checkout/react';
+import { findOrder } from '@/lib/orders';
+
+export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!await findOrder(id)) notFound();
+  return <main><h1>Your order</h1><Checkout order={id} locale="en" /></main>;
+}
+```
+
+تكفي صفحة واحدة للدفع والانتظار والإيصال، ويعرض المكوّن ما ينطبق منها. وفي هذا المثال تنشئ `app/page.tsx` الطلب:
+
+```tsx
+import { redirect } from 'next/navigation';
+import { createOrder } from '@/lib/orders';
+
+async function buy() {
+  'use server';
+  const order = await createOrder(24900, 'SAR'); // the price comes from the server
+  redirect(`/orders/${order.id}`);
+}
+
+export default function Shop() {
+  return <form action={buy}><button>Buy for SAR 249.00</button></form>;
+}
+```
+
+## 6. مزوّد تتدرب عليه
+
+احفظ هذا باسم `simulator.mjs` في مجلد المشروع. يمثّل مزوّدًا على جهازك، بصفحة دفع وإشعارات.
+
+```js
+import { startSimulator } from 'bridrail-fintech/testing';
+
+const { url } = await startSimulator(4700, {
+  webhooks: { moyasar: { url: 'http://localhost:3000/api/checkout/webhook/moyasar', secret: 'practice-token' } },
+});
+console.log(`Practice providers on ${url}. No money moves here.`);
+```
+
+وهذا باسم `.env.local`:
+
+```sh
+PUBLIC_URL=http://localhost:3000
+PAYMENT_PROVIDER=moyasar
+MOYASAR_SECRET_KEY=sk_test_practice
+MOYASAR_WEBHOOK_SECRET=practice-token
+PAYMENT_SIMULATOR=http://127.0.0.1:4700
+```
+
+شغّل الاثنين، كل واحد في نافذة:
+
+```sh
+node simulator.mjs
+npm run dev
+```
+
+افتح `http://localhost:3000` واشترِ، ثم اختر في صفحة الدفع ما يقوله البنك. إذا وافقت، طبعت نافذة المتجر `Fulfil order` مرة واحدة، مع أن رجوعك والإشعار كليهما يبلّغان عن العملية. ثم جرّب الرفض، وجرّب زر الرجوع في المتصفح.
+
+## 7. ضع مزوّدك مكان مزوّد التدريب
+
+1. احذف `PAYMENT_SIMULATOR` وضع مفاتيح الاختبار الخاصة بك في متغيرات البيئة.
+2. أعطِ `PUBLIC_URL` عنوانًا يستطيع المزوّد الوصول إليه. لا تصل الإشعارات إلى `localhost`.
+3. أدخل عنوان الإشعارات في لوحة تحكم المزوّد إذا كان يحتاج إلى ذلك. مع <bdi>Moyasar</bdi> هو `<PUBLIC_URL>/api/checkout/webhook/moyasar`.
+4. شغّل `checkout().settle(id)` كل بضع دقائق للطلبات التي حالتها `open` أو `processing` أو `unresolved` ولها محاولات. هكذا تجد العميل الذي دفع ولم يرجع ولم يصل عنه إشعار.
+5. أعطِ المسار وقتًا أطول من 20 ثانية، أو خفّض `timeoutMs` بحذر. الدالة التي تتوقف في منتصف عملية تترك طلبًا يحتاج إلى أن ينظر فيه شخص.
+6. انظر في كل طلب حالته `unresolved`. تغلقه صفحة الدفع عمدًا.
+
+خطوات العمل كاملة في [انتقل إلى الإنتاج](/guides/go-to-production). ولتغيير الشكل انظر [مكوّنات صفحة الدفع](/docs/checkout)، وللعربية انظر [ابنِ صفحة دفع عربية](/guides/arabic-checkout).

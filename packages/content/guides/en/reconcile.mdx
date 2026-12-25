@@ -1,0 +1,128 @@
+---
+title: Reconcile payments
+description: Two small jobs find the payments your database missed. One settles orders that wait, the other compares each day with what the providers say.
+seoTitle: Payment reconciliation jobs in Node.js | Bridrail
+status: Available
+sources: [src/engine.ts, src/contract.ts, src/client.ts, docs/agents.md, packages/checkout/src/server.ts]
+updated: 2026-12-24
+---
+Your database and your provider tell the same story about yesterday, until one day they do not. A webhook was lost, somebody made a refund in the dashboard, a process died at a bad moment. Reconciling means comparing what you recorded with what the provider says, and two small jobs do it. The first settles orders that are still waiting. The second compares a whole day.
+
+## 1. Ask about orders that wait
+
+Run this every few minutes. It covers the customer who paid and closed the browser while no webhook arrived.
+
+```js file=settle-later.mjs run
+import { Payments, isPaid } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const start = async (reference, amount) => ({ reference, amount, currency: 'SAR', state: 'waiting', paymentId: (await payments.create({ reference, amount, currency: 'SAR', idempotencyKey: `${reference}/try-1` })).id });
+
+// Orders whose customer never came back. In your shop: a query for orders that wait and have a payment id.
+const waiting = [await start('order-1', 15000), await start('order-2', 15001), await start('order-3', 15002)];
+
+for (const order of waiting) {
+  const payment = await payments.retrieve(order.paymentId);
+  if (isPaid(payment, order)) order.state = 'paid';
+  else if (['failed', 'canceled', 'expired'].includes(payment.status)) order.state = 'may try again';
+  else if (['requires_action', 'processing'].includes(payment.status)) order.state = 'waiting';
+  else order.state = 'needs a person'; // unknown, authorized, or paid with another amount
+  console.log(order.reference, payment.status, '->', order.state);
+}
+```
+
+```text
+order-1 succeeded -> paid
+order-2 failed -> may try again
+order-3 processing -> waiting
+```
+
+Three points matter in it:
+
+- **It uses the same rule as everywhere else.** An order becomes paid only through `isPaid`. Leave out orders that you refunded, because some providers keep calling them paid.
+- **It has a branch for doubt.** `unknown`, `authorized` and a payment of another amount go to a person. They must not fall into "try again".
+- **It never starts a payment.** It only reads.
+
+Write the result so that it can run together with a webhook for the same order. A paid order stays paid.
+
+An order without a payment id needs another way. If the id is missing because the answer to `create` was lost, follow [not charging twice](/docs/unknown-outcomes).
+
+With the checkout package you do not write this job yourself. Call `checkout.settle(id)` for each waiting order that has attempts.
+
+## 2. Compare a day
+
+`reconcile_payments` takes what you recorded, asks each provider and reports the differences. It changes nothing. It belongs to the engine, so you call it through `Engine`, the gateway, MCP or the command line.
+
+```js file=reconcile.mjs run
+import { Payments } from 'bridrail-fintech';
+import { Engine, OPERATOR } from 'bridrail-fintech/agent';
+
+const payments = new Payments({ provider: 'mock' });
+const engine = new Engine({ payments });
+const pay = async (reference, amount) => (await payments.create({ reference, amount, currency: 'SAR', idempotencyKey: `${reference}/try-1` })).id;
+
+// What your own database says about yesterday.
+const recorded = [
+  { paymentId: await pay('order-1', 15000), amount: 15000, currency: 'SAR', status: 'succeeded' },
+  { paymentId: await pay('order-2', 20000), amount: 25000, currency: 'SAR', status: 'succeeded' }, // recorded wrongly
+  { paymentId: await pay('order-3', 15001), amount: 15001, currency: 'SAR', status: 'succeeded' }, // it was declined
+  { paymentId: 'mock:unknown', amount: 5000, currency: 'SAR', status: 'succeeded' }, // the provider has no such payment
+];
+
+const { matched, mismatched, unresolved, results } = await engine.call('reconcile_payments', { payments: recorded }, OPERATOR);
+console.log({ matched, mismatched, unresolved });
+for (const { result, differences, problem } of results) {
+  console.log(result, problem?.code ?? differences.map(({ field, recorded: ours, provider }) => `${field}: ${ours} here, ${provider} there`).join('; '));
+}
+```
+
+```text
+{ matched: 1, mismatched: 2, unresolved: 1 }
+matched
+mismatched amount: 25000 here, 20000 there
+mismatched status: succeeded here, failed there
+unresolved not_found
+```
+
+Send at most 50 payments in one call, and split a longer list. Each payment costs one request to the provider, so run it at a quiet hour.
+
+| Result | Meaning |
+| --- | --- |
+| `matched` | Amount, currency and status are the same |
+| `mismatched` | At least one is different. `differences` shows both values |
+| `unresolved` | The provider could not say. The payment is unknown there, the provider was away, or its answer is unclear |
+
+Do not count `unresolved` as fine. Ask again later, and give what remains to a person.
+
+From the command line, the same is:
+
+```sh
+npx bridrail-fintech reconcile-payments --input - < yesterday.json
+```
+
+The file holds `{ "payments": [{ "paymentId", "amount", "currency", "status" }] }`.
+
+## 3. Decide what each difference means
+
+| You recorded | The provider says | Likely cause | What to do |
+| --- | --- | --- | --- |
+| Not paid | `succeeded` | A lost webhook | Fulfil, if `isPaid` agrees |
+| `succeeded` | `refunded` | A refund in the dashboard | Record the refund |
+| `succeeded` | `failed` | Your code fulfilled without asking | Find that place in the code first |
+| `succeeded` | `authorized` | Nobody captured the money | Capture it, before the reservation ends |
+| One amount | Another | A changed order, or a mistake in minor units | Stop and look. Compare the decimals |
+
+Do not let the job repair anything at first. Let it write a list, and look at the list for some weeks. Automate a repair only when you have seen the case several times and always did the same.
+
+## 4. Three things to look for elsewhere
+
+- **Payments that you never recorded.** You name the payments, so an unknown one stays unknown. Compare the provider's own export with your orders, by `reference`, at least once a month.
+- **Settlements.** What the provider pays into your bank account, after its fees, is not part of the library.
+- **Refunds made in a dashboard.** PayTabs, ClickPay, HyperPay, iyzico, MyFatoorah, Thawani and Al Rajhi Bank go on calling a refunded payment paid. The library adds the refunds that it made or heard of. One that somebody made in the dashboard of iyzico, Thawani or Al Rajhi Bank is missing, and shows up here as a difference. [Refunds](/docs/refunds) has the table.
+
+## 5. Give it a place in the week
+
+1. Every few minutes: the job from step 1.
+2. Every night: the comparison from step 2, for all payments of the last few days. Refunds and late captures change older ones too.
+3. Every morning: a person looks at `mismatched` and `unresolved`, and at orders with an unknown outcome.
+4. Every month: the provider's export against your orders.

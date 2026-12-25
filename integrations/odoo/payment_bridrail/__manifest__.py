@@ -1,0 +1,21 @@
+{
+    "name": "Payment Provider: Bridrail",
+    "version": "20.0.0.2.0",
+    "category": "Accounting/Payment Providers",
+    "sequence": 350,
+    "summary": "Mada, KNET, cards, Tabby, Tamara and more, through your own Bridrail gateway. Experimental.",
+    "description": " ",
+    "depends": ["payment"],
+    "data": [
+        "security/ir.access.csv",
+        "views/payment_provider_views.xml",
+        "views/payment_transaction_views.xml",
+        "data/payment_provider_data.xml",
+        "data/payment_method_data.xml",
+        "data/ir_cron_data.xml",
+    ],
+    "post_init_hook": "post_init_hook",
+    "uninstall_hook": "uninstall_hook",
+    "author": "BrdgPay",
+    "license": "LGPL-3",
+}

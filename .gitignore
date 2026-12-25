@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+.env*
+!.env.example
+.dev.vars
+*.tsbuildinfo
+# Graphik Arabic is a commercial font. It must never be committed to a public repository.
+packages/brand/fonts/*
+sdk/clients/python/.release/
+sdk/clients/python/dist/

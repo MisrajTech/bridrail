@@ -1,0 +1,21 @@
+{
+  "layout": "rows",
+  "template": "adaptive",
+  "theme": {
+    "preset": "palm",
+    "accent": "#24502f",
+    "radius": 12,
+    "density": "regular",
+    "motion": "full"
+  },
+  "methods": [
+    "card",
+    "stc_pay",
+    "tabby",
+    "tamara"
+  ],
+  "hide": [],
+  "split": {
+    "tabby": 4
+  }
+}

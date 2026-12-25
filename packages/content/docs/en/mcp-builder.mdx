@@ -1,0 +1,77 @@
+---
+title: Build your payment page by chat
+description: Connect Bridrail to Codex, Cursor or another assistant and ask for a payment page in your own words. It writes the code in your project.
+seoTitle: Build a payment page with Codex or Cursor | Bridrail
+status: Experimental
+sources: [packages/mcp/README.md, packages/builder/src/design.ts, packages/checkout/README.md, src/registry.ts]
+updated: 2026-12-25
+---
+Connect Bridrail to Codex, Cursor or another coding assistant, and ask it to build your payment page. You say what you want, for example "an Arabic payment page with mada and Apple Pay, in green", and it writes the code in your project. You do not have to write any of it yourself. This page shows how to connect it and what to ask for.
+
+The connection is a small program called an MCP server. MCP is the standard way in which AI assistants use other programs. This one knows the payment providers, the ready payment pages and the rules about money, and it runs on your own computer. **It builds. It never pays:** it cannot move money, it calls no payment provider, and it refuses keys.
+
+## Connect it
+
+You need Node.js 22.13 or later. Install the server once:
+
+```sh
+npm install --global bridrail-fintech-mcp
+```
+
+Then tell your assistant that it is there. Do this in the folder of your project.
+
+**Codex**
+
+```sh
+codex mcp add bridrail -- bridrail-mcp
+```
+
+**Cursor**, in the file `.cursor/mcp.json` of your project:
+
+```json
+{ "mcpServers": { "bridrail": { "command": "bridrail-mcp" } } }
+```
+
+**Any other assistant that speaks MCP** takes the same block in its MCP settings. Its own documentation names the file. VS Code, Windsurf, Gemini CLI and Zed are set up in a similar way, and the [README of the server](https://github.com/MisrajTech/bridrail/blob/main/packages/mcp/README.md) has the exact text for each.
+
+<Warning>
+The package is called `bridrail-fintech-mcp`, and the command that it installs is `bridrail-mcp`. Do not write `npx bridrail-mcp`: on npm that name does not belong to this project.
+</Warning>
+
+## Ask for your page
+
+Open your project, and talk to the assistant as you would to a colleague. This is a whole conversation:
+
+| You say | What happens |
+| --- | --- |
+| "Build me an Arabic checkout. My customers pay with mada and Apple Pay." | It starts a design for Saudi Arabia, Arabic first, with a provider that offers both |
+| "Make it green, with rounder corners." | It changes the colours, and checks that every text can still be read |
+| "Let people pay in 4 with Tabby." | It adds Tabby and shows the amount in four parts |
+| "Now show me today's orders in a table." | It adds a page for your team with number, status, amount and method |
+| "Good. My shop is in Laravel. Write the code." | It writes the files into your project, and lists the keys you still have to enter |
+
+At any point you can ask to see the page before the code is written, or ask why it chose something.
+
+## What you can ask for
+
+- **The page:** one of eight templates, or your own layout with texts, images and buttons.
+- **The look:** colours, corners, spacing, font, dark or light.
+- **The words:** every sentence, in Arabic and English.
+- **The payment:** country, currency, providers, the order of the ways to pay, instalments, take the money now or reserve it.
+- **The view of your data:** tables, cards, charts or a timeline of orders, for the people who run the shop.
+- **The code:** for Next.js, React, Vue, Nuxt, Svelte, Angular or HTML, with a server in Node.js, Laravel, Django, FastAPI or Go.
+
+The result is a design file and the code made from it. The same file opens in the [studio](/studio), so you can let the assistant begin and finish by hand, or the other way round.
+
+## What you check yourself
+
+The assistant writes the code. You are the one who runs a shop with it, so read it as you would read the work of a colleague.
+
+1. **Connect your orders.** The amount has to come from your own database. The code has one place for this.
+2. **Enter the keys yourself,** on your server, never in the chat. The server refuses text that looks like a key.
+3. **Pay with a test card** in your provider's sandbox, and refund it.
+4. **Go through** [going live](/docs/going-live) before you take real money.
+
+## Is this the assistant that pays?
+
+No, and the two are kept apart on purpose. This one helps you build and never touches money. If you want an assistant in your shop that takes payments from customers, within a limit you set, read [payments by an AI assistant](/docs/agents). It is a different server with different permissions.

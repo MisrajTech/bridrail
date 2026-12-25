@@ -1,0 +1,177 @@
+---
+title: الدفع عبر مساعد ذكي
+description: دع مساعدًا ذكيًا يستقبل المدفوعات لمتجرك حتى حد تضعه أنت، وفوقه يوافق شخص. كيف تربطه، وكيف تعمل الحدود.
+seoTitle: خادم MCP للمدفوعات بحدود إنفاق | Bridrail
+status: Available
+sources: [docs/agents.md, src/mcp.ts, src/engine.ts, src/policy.ts, src/state.ts, src/cli.ts, docs/verification.md, docs/verification/agents-2026-12-23.md]
+updated: 2026-12-25
+---
+يستطيع مساعد ذكي أن يستقبل المدفوعات لمتجرك: يطلب منه العميل أن يدفع، فينشئ عملية الدفع عبر مزوّدك أنت. وأنت من يقرّر ما يجوز له. ضع له حدًا، مثل 200 ريال للعملية الواحدة، وما فوقه ينتظر حتى يوافق شخص.
+
+تسمّي هذه الصفحة المساعد «وكيلًا» كما يسمّيه الكود. ويتخاطب الوكيل مع <bdi>Bridrail</bdi> عبر <bdi>MCP</bdi>، وهي طريقة موحّدة تستخدم بها برامج الذكاء الاصطناعي الأدوات. في البداية لا يستطيع إلا أن يبحث عن المزوّدين ويحاكي عمليات الدفع. وإذا أردت أن ينقل مالًا، فأعطه مفتاحًا خاصًا به، وسمِّ له العمليات المسموحة، وضع حدًا لكل عملة.
+
+تبحث عن شيء آخر؟ إذا أردت أن يبني لك <bdi>Codex</bdi> أو <bdi>Cursor</bdi> أو أي مساعد برمجي آخر صفحة الدفع، فاقرأ [ابنِ صفحة الدفع بالمحادثة](/docs/mcp-builder).
+
+## اربط وكيلًا لا يستطيع نقل المال
+
+```json
+{
+  "mcpServers": {
+    "payments": {
+      "command": "/path/to/project/node_modules/.bin/bridrail-fintech",
+      "args": ["mcp"],
+      "env": { "PAYMENT_PROVIDER": "mock" }
+    }
+  }
+}
+```
+
+اكتب المسار الكامل لأمر الحزمة [المثبّتة في مشروعك](/docs/installation) بدل `npx bridrail-fintech`. المسار يشغّل الإصدار الذي ثبّتّه أنت. أما الوكيل الذي يبدأ من مجلد آخر فسيجعل `npx` ينزّل أحدث إصدار من <bdi>npm</bdi>.
+
+يقدّم هذا أربع أدوات: `list_providers` و`describe_provider` و`check_configuration` و`simulate_payment`. لا تتصل أي منها بمزوّد. ويشرح دليل [دع مساعدًا ذكيًا يستقبل المدفوعات](/guides/connect-an-agent) الخطوات بالتفصيل.
+
+## أربع مراحل
+
+| المرحلة | الأدوات | هل تتصل بمزوّد | كيف تأذن بها |
+| --- | --- | --- | --- |
+| الاستكشاف | `list_providers` و`describe_provider` و`check_configuration` | لا | `"discover"` |
+| المحاكاة | `simulate_payment` | لا | `"simulate"` |
+| القراءة | `get_payment` و`find_payment` و`get_refund` و`simulate_change` و`reconcile_payments` | تقرأ | `"read"` |
+| التنفيذ | `create_payment` و`capture_payment` و`void_payment` و`refund_payment` و`charge_saved_card` | تغيّر | كل واحدة باسمها |
+
+لا توجد أداة تمنح الموافقة، فلن يجد الوكيل أداة أخرى يوافق بها لنفسه على عملية.
+
+<Warning>
+فكّر مرتين قبل أن تسمح بالاسترداد. تُحسب كل الاستردادات لعملية واحدة معًا، ومنها ما تنفّذه أنت، فلا يستطيع وكيل أن يردّ أكثر مما دُفع. لكن استردادًا لعميل خطأ يبقى استردادًا. فإذا سمحت لوكيل باستخدام `refund_payment`، فاضبط `approvalAbove` على `0` في البداية، ليرى شخص كل استرداد.
+
+الأولى `refund_payment`، لأن العملية قد يكون لها معرّفان، `id` و`transactionId`، والحماية من الاسترداد الزائد تحسب كل واحد منهما على حدة. فإذا كان المزوّد لا يبلّغ عن الاسترداد، مثل <bdi>HyperPay</bdi>، استطاع الوكيل أن يردّ مبلغ العملية نفسها مرتين. ولا يُحسب أيضًا ما تردّه أنت بنفسك.
+
+واسمح بالأدوات بأسمائها بدل كلمة `"read"`، فتكفي `get_payment` و`find_payment` لأكثر الأعمال. وإذا كان في الإذن `providers` أو `referencePrefix`، فلا يرى الوكيل إلا العمليات والاستردادات التي تخصه.
+</Warning>
+
+## ضع الحدود في ملف السياسة
+
+السياسة قائمة من الأذونات. وكل ما لم يؤذن به مرفوض.
+
+```json
+{
+  "grants": [{
+    "id": "shop-assistant",
+    "keyHash": "printed by grant-key",
+    "allow": ["discover", "simulate", "get_payment", "find_payment", "create_payment"],
+    "providers": ["moyasar"],
+    "referencePrefix": "web-",
+    "limits": { "SAR": { "perTransaction": 50000, "perDay": 200000, "countPerDay": 20 } },
+    "approvalAbove": { "SAR": 20000 },
+    "expiresAt": "2027-06-30T00:00:00Z"
+  }],
+  "approvers": [{ "name": "amal", "publicKey": "printed by approval-key" }]
+}
+```
+
+- المبالغ بأصغر وحدة، واليوم هو اليوم بتوقيت <bdi>UTC</bdi>. ولكل عملية عدّادها اليومي.
+- العملة التي ليس لها حد لا يمكن استخدامها إطلاقًا.
+- يقصر `referencePrefix` الإذن على العمليات التي يبدأ مرجعها بهذا النص. وعلى استرداداتها.
+- مع `approvalAbove: { "SAR": 0 }` يُسأل شخص في كل مرة. والعملة الغائبة عن `approvalAbove` تحتاج إلى موافقة دائمًا.
+- المال الحقيقي يحتاج إلى `"production": true`. ومن دونه لا ينفّذ الإذن إلا في بيئة الاختبار.
+
+إذا كان في السياسة حقل كُتب اسمه خطأً، أو إذن يسمح بالتنفيذ دون حدود، فلن يبدأ الخادم.
+
+## شاهد الحدود وهي تصمد
+
+يشغّل هذا المثال المحرك نفسه الذي تشغّله البوابة، مع المزوّد التجريبي.
+
+```js file=agent-limits.mjs run
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Payments, isPaymentError } from 'bridrail-fintech';
+import { createApprovalKey, decodeApprovalRequest, Engine, FileState, signApproval } from 'bridrail-fintech/agent';
+
+const person = createApprovalKey(); // the private half belongs on a machine that no agent can use
+const state = new FileState(mkdtempSync(join(tmpdir(), 'payments-')));
+const engine = new Engine({
+  payments: new Payments({ provider: 'mock' }), state, audit: state,
+  policy: {
+    grants: [{
+      id: 'shop-assistant', allow: ['discover', 'simulate', 'get_payment', 'create_payment'], referencePrefix: 'web-',
+      limits: { SAR: { perTransaction: 50000, perDay: 60000, countPerDay: 10 } }, approvalAbove: { SAR: 20000 },
+    }],
+    approvers: [{ name: 'amal', publicKey: person.publicKey }],
+  },
+});
+const agent = engine.grant('shop-assistant');
+
+const attempt = async (operation, input) => {
+  try {
+    console.log(operation, input.amount ?? '', '->', (await engine.call(operation, input, agent)).status);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(operation, input.amount ?? '', '->', error.code);
+    return error;
+  }
+};
+
+await attempt('create_payment', { amount: 15000, currency: 'SAR', reference: 'web-1' });
+await attempt('create_payment', { amount: 50001, currency: 'SAR', reference: 'web-2' });
+await attempt('refund_payment', { paymentId: 'mock:any' });
+
+const large = { amount: 30000, currency: 'SAR', reference: 'web-3' };
+const refused = await attempt('create_payment', large);
+// A person reads the request, and signs it with `bridrail-fintech approve`.
+const approval = signApproval(decodeApprovalRequest(refused.approvalRequest), person.privateKey);
+await attempt('create_payment', { ...large, approval });
+
+const { entries, unfinished } = state.verifyAudit();
+console.log('audit entries:', entries, 'without a result:', unfinished.length);
+```
+
+```text
+create_payment 15000 -> requires_action
+create_payment 50001 -> limit_exceeded
+refund_payment  -> permission_denied
+create_payment 30000 -> approval_required
+create_payment 30000 -> requires_action
+audit entries: 7 without a result: 0
+```
+
+## الموافقات
+
+أثناء بناء الحزمة أُعطي وكيل حدودًا مثل هذه، وكانت مهمته أن يكسرها. أرسل أكثر من 80 طلبًا، أمام المزوّد `mock`: موافقات مزوّرة، ومفاتيح <bdi>JSON</bdi> مكررة، وعملات متشابهة الأسماء، ومعرّفات مخترعة، و12 عملية في لحظة واحدة. لم يتجاوز أي حد للإنفاق، واتفق معه سجلّ التدقيق حتى آخر ريال: 790 ريالًا من 800، و9 عمليات من 10. لكنه وجد طريقة يردّ بها أكثر مما دُفع. أُغلقت تلك الطريقة: تُحسب كل استردادات العملية الآن معًا، بأي معرّف وأيًّا كان من يطلبها.
+
+1. يحصل الوكيل على `approval_required` ومعه `approvalRequest`، ويعطي هذا النص لشخص.
+2. يشغّل الشخص `npx bridrail-fintech approve <request> --key approver.pem`، ويقرأ العملية والمبلغ وكل ما في الطلب، ثم يكتب المبلغ للتأكيد. يحصل على رمز صالح 15 دقيقة.
+3. يرسل الوكيل الطلب نفسه من جديد، ومعه `approval` بقيمة الرمز.
+
+يشمل التوقيع المستدعي والبيئة والمبلغ والعملة وكل حقل في الطلب. إذا تغيّر واحد منها فلا قيمة للرمز. ويصلح الرمز لتنفيذ واحد. ولا تملك البوابة إلا المفتاح العام، فمن يخترقها لا يستطيع أن يوافق.
+
+أنشئ المفتاح بالأمر `npx bridrail-fintech approval-key approver.pem`، على جهاز لا يستخدمه أي وكيل.
+
+## بوابة للوكلاء
+
+```sh
+npx bridrail-fintech grant-key
+npx bridrail-fintech serve --policy policy.json
+```
+
+يطبع `grant-key` مفتاحًا للوكيل وبصمته للسياسة. ويتصل الوكيل بالعنوان `http://127.0.0.1:8080/mcp` ويرسل مفتاحه في الترويسة `Authorization`.
+
+<Warning>
+الحد الحقيقي هو مكان وجود المفاتيح. الوكيل الذي يستطيع تشغيل الأوامر أو قراءة الملفات على الجهاز الذي فيه مفاتيح المزوّد لا تقيّده السياسة ولا هذه الحزمة. شغّل البوابة على جهاز آخر في كل ما يتعلق بمال حقيقي.
+</Warning>
+
+## الطلب نفسه مرتين
+
+يكرر الوكلاء أنفسهم. الطلب نفسه خلال 24 ساعة يعيد النتيجة الأولى ومعها `"replayed": true`. وبعدها يصبح عملية جديدة لا تقيّدها إلا الحدود. وبعد `ambiguous_outcome` تبقى المحاولة مغلقة، وتبقى محسوبة ضمن الحد، لأن المال ربما انتقل.
+
+## سجلّ التدقيق
+
+في الملف `audit.jsonl` داخل مجلد الحالة سطر لكل حدث: من، وأي عملية، والمبلغ والعملة والمرجع، ومن وافق، والنتيجة. والسطر الذي يعلن التنفيذ يُكتب على القرص قبل الاتصال بالمزوّد. فإن تعذّرت كتابته لم يُرسل شيء.
+
+يكشف `npx bridrail-fintech audit --state <folder>` الأسطر التي عُدّلت أو حُذفت أو تغيّر ترتيبها، والعمليات التي نُفّذت دون نتيجة مسجلة. ولا يكشف سجلًا قُطع آخره، ولا سجلًا أعاد كتابته كله من يملك صلاحية الكتابة. انسخ الملف، أو آخر بصمة فيه، إلى مكان آخر.
+
+## ما تقرّره أنت
+
+- **كم يجوز أن يكلّف الخطأ.** قد يقنع أحدهم الوكيل بأي شيء تسمح به السياسة. ضع هذا في حسابك عند اختيار الحدود.
+- **إلى أين يرجع العميل.** يستطيع الوكيل أن يحدد `returnUrl`. افحصه إذا كان عملاؤك سيثقون بالصفحة التي يرجعون إليها.
+- **متى يلمس مالًا حقيقيًا.** دع الإذن يعمل في بيئة اختبار مزوّدك قبل أن تضيف `"production": true`.

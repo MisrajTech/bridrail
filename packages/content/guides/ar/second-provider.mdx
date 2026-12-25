@@ -1,0 +1,124 @@
+---
+title: أضف مزوّدًا ثانيًا
+description: إضافة مزوّد دفع ثانٍ تستغرق دقيقة. أما أن يعمل يوم يتعطل الأول، فذلك موضوع هذا الدليل، من الحقول الناقصة إلى الإشعارات.
+seoTitle: إضافة مزوّد دفع ثانٍ يعمل عند العطل | Bridrail
+status: Experimental
+sources: [src/client.ts, src/router.ts, docs/providers.md, examples/demos/1-switch-provider.mjs, src/connectors/tap.ts]
+updated: 2026-12-24
+---
+مزوّد الدفع الثاني يُبقي متجرك يبيع حين يتعطل الأول. إضافته تستغرق دقيقة، أما أن يعمل فعلًا في ذلك اليوم فيحتاج إلى أكثر، لأن حقلًا واحدًا ناقصًا يكفي لاستبعاده. وهذا الدليل عن هذا الجزء: بيانات العميل التي يحتاجها، والطريقة التي يستلم بها العميل، والعقد الذي وراءه.
+
+يضيف هذا الدليل <bdi>Tap</bdi> إلى متجر يستخدم <bdi>Moyasar</bdi>. ولا تختلف الخطوات مع غيرهما.
+
+## 1. أضفه إلى الإعدادات
+
+```sh
+PAYMENT_PROVIDER=moyasar,tap
+MOYASAR_SECRET_KEY=sk_test_...
+TAP_SECRET_KEY=sk_test_...
+```
+
+الترتيب هو الأفضلية: <bdi>Moyasar</bdi> أولًا، ثم <bdi>Tap</bdi> إذا كان من المؤكد أن <bdi>Moyasar</bdi> لم ينفّذ شيئًا. نفّذ `npx bridrail-fintech doctor` لتتأكد أن الاثنين جاهزان.
+
+## 2. اعرف ما يحتاجه
+
+يشترط كل مزوّد حقولًا مختلفة. اسأل بـ `simulate`، فهي لا تتصل بأحد. يقارن هذا المثال بين ما يرسله المتجر اليوم وما سيرسله إذا أضاف بيانات العميل:
+
+```js file=two-providers.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({
+  providers: {
+    moyasar: { credentials: { secretKey: 'sk_test_example' } },
+    tap: { credentials: { secretKey: 'sk_test_example' } },
+  },
+});
+
+// What the shop sends today, and what it would send with a customer.
+const today = { amount: 15000, currency: 'SAR', reference: 'order-1018', returnUrl: 'https://shop.example/return' };
+const complete = { ...today, customer: { firstName: 'Noura', email: 'noura@example.com', phone: '+966500000000' } };
+
+for (const [label, request] of [['today', today], ['complete', complete]]) {
+  for (const provider of payments.providers) {
+    const { accepted, problem } = await payments.simulate({ ...request, provider });
+    console.log(label, provider, accepted ? 'accepted' : `missing ${problem.missing.join(', ')}`);
+  }
+}
+console.log((await payments.route(complete)).candidates.join(' > '));
+```
+
+```text
+today moyasar accepted
+today tap missing customer.firstName, customer.email|customer.phone
+complete moyasar accepted
+complete tap accepted
+moyasar > tap
+```
+
+من دون بيانات العميل تُستبعد <bdi>Tap</bdi> من التوجيه في صمت، ويبقى التحويل عند العطل حبرًا على ورق. تخبرك `route` بذلك اليوم، بدل أن تعرفه أثناء العطل.
+
+تعني `a|b` في `missing` أن أحد الحقلين يكفي. اجمع الحقول التي يطلبها أكثر المزوّدين تشددًا ممن تنوي استخدامهم، وأرسلها دائمًا. إذا أرسلت `customer` و`billing` و`returnUrl` و`webhookUrl` في كل مرة، فلدى معظم المزوّدين ما يحتاجون إليه. وتريد تابي وتمارا أيضًا الأصناف وتاريخ تسجيل العميل. وتريد <bdi>iyzico</bdi> رقم هوية المشتري.
+
+وانظر إلى صيغة القيم أيضًا. أرسل أرقام الجوال بصيغتها الدولية، مثل `+966501234567`. وتقبل <bdi>Tap</bdi> البريد الإلكتروني بدلًا من الرقم، إلا مع البطاقة المحفوظة: مع `saveCard: true` تحتاج إلى الرقم. والمزوّد الذي ينقصه حقل يخرج من التوجيه، ويخبرك `payments.route(request)` أي حقل نقص.
+
+## 3. تعامل مع كل أنواع الإجراء التالي
+
+قد يستلم المزوّدان العميل بطريقتين مختلفتين. تعامل مع الأنواع الثلاثة الآن، حتى لا يكسر تغيير في الإعدادات صفحتك.
+
+```js
+function handOver(action) {
+  switch (action.type) {
+    case 'redirect': return { status: 303, location: action.url };
+    case 'form': return { status: 200, page: hiddenForm(action.url, action.fields) }; // posted by the browser
+    case 'widget': return { status: 200, page: cardForm(action.scriptUrl, action.integrity, action.brands) };
+    default: throw new Error(`Unknown next action: ${action.type}`);
+  }
+}
+```
+
+تمثّل `hiddenForm` و`cardForm` صفحتين تكتبهما أنت. رمّز الأحرف الخاصة (<bdi>escape</bdi>) في كل قيمة تكتبها داخل <bdi>HTML</bdi>. وإذا كنت تستخدم [مكوّنات صفحة الدفع](/docs/checkout)، فهي تتعامل مع الأنواع الثلاثة.
+
+ويعيد بعض المزوّدين العميل بطلب <bdi>POST</bdi> لا <bdi>GET</bdi>، فاجعل عنوان الرجوع يقبل الاثنين.
+
+## 4. أعطه عنوان إشعارات خاصًا به
+
+```sh
+PAYMENT_WEBHOOK_URL='https://shop.example/webhooks/{provider}'
+```
+
+تأخذ <bdi>Tap</bdi> العنوان مع كل عملية. أما <bdi>Moyasar</bdi> فالعنوان عندها في لوحة التحكم، فتُدخل هناك `https://shop.example/webhooks/moyasar`. وما دام عندك مزوّدان، فيجب أن يذكر العنوان اسم المزوّد الذي أرسل الإشعار. وتجد مكان العنوان عند كل مزوّد في [إشعارات <bdi>webhook</bdi>](/docs/webhooks).
+
+## 5. قرر من يأخذ أي عملية
+
+ترتيب الأفضلية يكفي في أحيان كثيرة. وإن لم يكفِ فاكتب قواعد:
+
+```js
+const payments = new Payments({
+  providers: { moyasar: {}, tap: {} },
+  routing: {
+    rules: [
+      { name: 'KNET', when: { paymentMethod: 'knet' }, providers: ['tap'] },
+      { name: 'mada', when: { paymentMethod: 'mada' }, providers: ['moyasar', 'tap'] },
+    ],
+  },
+});
+```
+
+أول قاعدة تنطبق هي التي تقرر، حتى لو لم يستطع مزوّدوها أخذ العملية. افحص قواعدك بـ `payments.route(request)` لكل نوع من العمليات تتوقعه. والاستراتيجيات مشروحة في [التوجيه والتحويل عند العطل](/docs/routing).
+
+## 6. أربعة أشياء لا تنتقل أبدًا
+
+- **البطاقات المحفوظة.** لا يعمل الرمز إلا عند من أصدره.
+- **الاسترداد والتحصيل وإلغاء الحجز.** تذهب إلى المزوّد الذي عنده العملية.
+- **العملية ذات النتيجة المجهولة.** لا تُرسل إلى المزوّد الثاني أبدًا.
+- **الرفض.** ليس المزوّد الثاني فرصة ثانية لبطاقة مرفوضة.
+
+## 7. أثبت أنه يعمل في يوم هادئ
+
+1. شغّل الاختبارين من [اختبر التحويل عند العطل](/guides/safe-failover) بالطلب الذي ترسله أنت. يبيّنان أن المزوّد الثاني يُستخدم عندما يجب ذلك، وعندها فقط.
+2. ادفع، وجرّب بطاقة مرفوضة، وردّ مبلغًا في بيئة اختبار المزوّد الثاني من تطبيقك. نجاح الأول لا يقول شيئًا عن الثاني.
+3. اجعل `PAYMENT_PROVIDER` المزوّد الثاني وحده يومًا كاملًا في بيئة الاختبار عندك. سترى بسرعة ما كان متجرك يعدّه من المسلّمات.
+
+## 8. ما لا علاقة له بالكود
+
+للمزوّد الثاني عقد خاص به معك، ورسومه، ومواعيد تسويته، وقواعده لكل طريقة دفع. وقد يرفض عملات تذكرها الوصلة. اطلب منه تفعيل كل طريقة تنوي استخدامها، وحدد من سيطابق تقريري تسوية بدل تقرير واحد.

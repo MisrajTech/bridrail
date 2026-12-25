@@ -1,0 +1,97 @@
+---
+title: المراقبة
+description: دالة واحدة تبلّغك بكل اتصال بمزوّد، وأخرى تحوّل ذلك إلى مقاييس Prometheus، وتنبيه واحد يستحق أن توقظ له أحدًا.
+seoTitle: مراقبة المدفوعات بمقاييس Prometheus | Bridrail
+status: Available
+sources: [src/metrics.ts, src/client.ts, src/types.ts, src/state.ts, src/gateway/server.ts, docs/agents.md]
+updated: 2026-12-24
+---
+إذا جاز لك أن توقظ المناوب لخطأ واحد فقط، فاختر `ambiguous_outcome`. كل ظهور له عملية قد تحتاج إلى أن ينظر فيها شخص، وكل ما في هذه الصفحة يساعدك على أن تراه. تبلّغ الحزمة عن كل اتصال بمزوّد عبر دالة واحدة هي `onTrace`، وتحوّل `createMetrics` هذه البلاغات إلى أرقام يقرؤها <bdi>Prometheus</bdi>. وليس في أي منهما بيانات عملاء ولا بيانات دخول ولا نصوص طلبات.
+
+```js file=metrics.mjs run
+import { Payments, createMetrics } from 'bridrail-fintech';
+
+const metrics = createMetrics();
+const payments = new Payments({
+  provider: 'mock',
+  onTrace(event) {
+    metrics.onTrace(event);
+    console.log(event.provider, event.operation, event.ok ? 'ok' : event.errorCode, event.reference ?? '');
+  },
+});
+
+const { id } = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1016', idempotencyKey: 'order-1016/try-1' });
+await payments.retrieve(id);
+await payments.create({ amount: 15092, currency: 'SAR', reference: 'order-1017', idempotencyKey: 'order-1017/try-1' }).catch(() => {});
+
+// What Prometheus reads.
+console.log(metrics.text().split('\n').filter((line) => line.startsWith('bridrail_provider_calls_total')).join('\n'));
+```
+
+```text
+mock create ok order-1016
+mock retrieve ok
+mock create ambiguous_outcome order-1017
+bridrail_provider_calls_total{provider="mock",operation="create",result="ok"} 1
+bridrail_provider_calls_total{provider="mock",operation="retrieve",result="ok"} 1
+bridrail_provider_calls_total{provider="mock",operation="create",result="ambiguous_outcome"} 1
+```
+
+## بلاغ لكل محاولة
+
+| الحقل | المعنى |
+| --- | --- |
+| `provider` و`operation` | مثل `tap` و`create` |
+| `ok` | هل نجح الاتصال |
+| `errorCode` | [رمز الخطأ](/docs/errors) إذا لم ينجح |
+| `durationMs` | مدة هذه المحاولة |
+| `attempt` | 1 للمحاولة الأولى، و2 و3 لما بعدها |
+| `reference` | رقم الطلب عندك، في الاستدعاءات التي تحمله |
+
+البلاغ لكل محاولة، لا لكل عملية. الاستدعاء الذي ينجح في المحاولة الثالثة يعطي ثلاثة بلاغات. والبطاقة المرفوضة اتصال ناجح فيه `ok: true`، لأن المزوّد أجاب وكان جوابه الرفض. احسب حالات الرفض من `payment.status` في الكود عندك.
+
+إذا رمت `onTrace` خطأ، تجاهلته الحزمة، حتى لا يغيّر مسجّل معطوب مصير عملية دفع. ولا تنتظر الحزمة انتهاء الدالة. اجعلها قصيرة، وسلّم الباقي لطابور مهام.
+
+## المقاييس
+
+| المقياس | النوع | الوسوم |
+| --- | --- | --- |
+| `bridrail_provider_calls_total` | عدّاد | `provider` و`operation` و`result` |
+| `bridrail_provider_call_seconds` | توزيع تكراري | `provider` و`operation` |
+
+قيمة `result` هي `ok` أو رمز خطأ. اعرض `metrics.text()` على مسار لا يصل إليه إلا نظام المراقبة عندك. وتفعل [البوابة](/docs/gateway) ذلك جاهزًا على `/metrics` لصاحب المفتاح الرئيسي. وهذه الأرقام خاصة بنسخة واحدة من التطبيق، وتبدأ من الصفر بعد إعادة التشغيل.
+
+## ما يستحق إيقاظ المناوب
+
+| الإشارة | السبب | أول ما تفعله |
+| --- | --- | --- |
+| أي `ambiguous_outcome` | ربما انتقل مال دون تسجيل | [اعرف ما حدث](/docs/unknown-outcomes) في ذلك الطلب |
+| أي `authentication_error` | المفاتيح خطأ أو أُلغيت، وكل العمليات تفشل | راجع بيانات الدخول |
+| `provider_unavailable` لعدة دقائق | المزوّد متوقف | انظر صفحة حالته، وتأكد أن التحويل عند العطل يعمل |
+| `invalid_webhook` بأعداد كبيرة | السرّ خطأ، أو أن أحدًا يحاول تزوير الإشعارات | راجع السرّ أولًا |
+| لا إشعارات منذ ساعة والمدفوعات مستمرة | تغيّر العنوان أو السرّ | انظر سجل الإرسال عند المزوّد |
+| طلبات تبقى مفتوحة ولها معرّف عملية | دفع عميل ولم ينتبه أحد | [طابق العمليات](/guides/reconcile) |
+
+السطران الأولان يستحقان إيقاظ المناوب ليلًا. أما الأخيران فلا تراهما الحزمة، فقسهما في تطبيقك.
+
+## ماذا تكتب في السجلات
+
+اكتب `payment.id` و`reference` و`status`، ومع الفشل `code` و`outcome` و`provider`. بالمعرّف تصل إلى العملية من أي مكان، لأن اسم المزوّد فيه.
+
+كائن العملية وكائن الخطأ آمنان للتسجيل كما هما، فالحقل `raw` مخفي وبيانات الدخول محذوفة. لكن لا تسجّل الطلب الذي ترسله، لأن فيه اسم العميل ورقمه وعنوانه.
+
+## سجلّ التدقيق
+
+تكتب البوابة وسطر الأوامر سجلّ تدقيق أيضًا. يسجّل من فعل ماذا، لا كم استغرق. وفي كل سطر بصمة السطر الذي قبله.
+
+```sh
+npx bridrail-fintech audit --state /var/lib/bridrail-fintech
+```
+
+يطبع هذا الأمر عدد الأسطر، وآخر بصمة، والعمليات التي نُفّذت دون نتيجة مسجلة. وتعني هذه الأخيرة أن التطبيق توقف بين سؤال المزوّد وكتابة الجواب، فعاملها مثل `ambiguous_outcome`. وانسخ آخر بصمة إلى جهاز آخر كل يوم، لأن السجل لا يستطيع أن يكتشف أن آخره قُطع.
+
+والتطبيق الذي يستدعي الحزمة مباشرة ليس له سجلّ تدقيق. سجّل التغييرات في قاعدة بياناتك، قبل الاستدعاء وبعده.
+
+## كيف حال المزوّد الآن؟
+
+تعطي `(await payments.describe('tap')).health` حالة قاطع الدائرة في هذه النسخة من التطبيق: `closed` وضع طبيعي، و`open` موقوف مؤقتًا، و`half_open` يعني أن التوقف انتهى وأن المزوّد سيُجرَّب من جديد. ولكل نسخة أخرى حالتها الخاصة.

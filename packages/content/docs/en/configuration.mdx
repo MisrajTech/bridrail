@@ -1,0 +1,140 @@
+---
+title: Configuration
+description: Choose your payment provider, its keys, and test or real money, from the environment or in code. Test mode is the default.
+seoTitle: Environment variables and payment keys setup | Bridrail
+status: Available
+sources: [src/client.ts, src/registry.ts, src/cli.ts, examples/bridrail.config.json, SECURITY.md]
+updated: 2026-12-24
+---
+This page shows how to tell Bridrail which payment provider to use, with which keys, and whether the money is real. These settings live outside your code, so moving a shop to another provider is a change of two variables. Call `new Payments()` with no options, and the provider, its keys and the environment all come from outside your code. Pass options instead when you want rules, several providers or a store. The default environment is `sandbox`, so real money is always something you asked for.
+
+## With environment variables
+
+```sh
+PAYMENT_ENVIRONMENT=sandbox
+PAYMENT_PROVIDER=moyasar,tap
+MOYASAR_SECRET_KEY=sk_test_...
+MOYASAR_WEBHOOK_SECRET=...
+TAP_SECRET_KEY=sk_test_...
+PAYMENT_RETURN_URL=https://shop.example/return
+PAYMENT_WEBHOOK_URL=https://shop.example/webhooks/{provider}
+```
+
+| Variable | Meaning |
+| --- | --- |
+| `PAYMENT_ENVIRONMENT` | `sandbox` or `production`. Anything else stops the client from starting |
+| `PAYMENT_PROVIDER` | One provider, or several in order of preference |
+| `<PROVIDER>_<CREDENTIAL>` | One credential, such as `PAYTABS_PROFILE_ID` |
+| `PAYMENT_API_KEY` | The main secret, when only one provider is named |
+| `PAYMENT_RETURN_URL` | Used when a request has no `returnUrl` |
+| `PAYMENT_WEBHOOK_URL` | Used when a request has no `webhookUrl` |
+
+Without `PAYMENT_PROVIDER`, every provider whose required variables are all set is configured. `npx bridrail-fintech providers <id>` lists the variables of one provider, with a short note on where to find each.
+
+`PAYMENT_API_KEY` is ignored when several providers are named. A key without a name could reach the wrong company, so each provider then needs its own variable.
+
+## In code
+
+```js
+const payments = new Payments({
+  environment: 'sandbox',
+  providers: {
+    moyasar: { credentials: { secretKey: process.env.MOYASAR_SECRET_KEY } },
+    tap: {}, // TAP_SECRET_KEY is read from the environment
+  },
+  defaults: { returnUrl: 'https://shop.example/return', locale: 'ar' },
+});
+```
+
+For a single provider, use `provider` and `credentials` instead of `providers`. Setting both is an error. A credential that you pass wins over its variable. A misspelt credential name is refused, with the list of names that are known.
+
+## Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `provider`, `credentials` | from the environment | One provider and its keys |
+| `providers` | from the environment | Several. The order is the default priority |
+| `environment` | `sandbox` | `sandbox` or `production` |
+| `routing` | none | Rules, strategy, weights, fees and `failover`. See [routing](/docs/routing) |
+| `defaults` | none | `returnUrl`, `cancelUrl`, `webhookUrl`, `locale` and `country` for every payment |
+| `store` | memory | Where idempotency keys and webhook ids are kept. See [idempotency](/docs/idempotency) |
+| `idempotencyTtlMs` | 24 hours | How long a finished result is remembered |
+| `timeoutMs` | 20000 | For each request to a provider |
+| `maxRetries` | 2 | Extra tries, only where a repeat cannot charge twice |
+| `health` | 5 failures, 30 seconds | When a failing provider is paused, and for how long |
+| `onTrace` | none | Called after every provider call. See [observability](/docs/observability) |
+| `connectors` | none | Your own connectors. See [write a connector](/guides/write-a-connector) |
+| `fetch` | the global one | Replace it in tests |
+
+A provider that hangs costs the customer one timeout. Where the provider recognises a repeated request, as Tap does, the same request is sent once more, so it can be two. It is never three.
+
+## Find a missing key when the app starts
+
+Creating a client checks only that the provider names exist. The keys are checked on first use, and the first use may be a customer. Call `describe` for each provider when your application starts, and a missing key shows up while you are watching.
+
+```js file=check-setup.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({
+  providers: {
+    moyasar: { credentials: { secretKey: 'sk_test_example' } },
+    tap: {}, // no key given here, and none in the environment
+  },
+});
+
+// `describe` loads the connector and checks its credentials. It contacts nobody.
+for (const id of payments.providers) {
+  try {
+    const { name, operations, requires } = await payments.describe(id);
+    console.log(`${name}: ${operations.join(', ')}`);
+    console.log(`  needs: ${requires.join(', ') || 'nothing extra'}`);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(`${id}: ${error.code}`);
+  }
+}
+```
+
+```text
+Moyasar: create, retrieve, capture, void, refund, chargeSavedCard, verifyWebhook
+  needs: nothing extra
+tap: configuration_error
+```
+
+From the command line, `npx bridrail-fintech doctor` does the same. Both look at presence and shape only. Whether the provider accepts a key is something you learn from its first answer.
+
+## Test keys and live keys
+
+The library refuses a test key in production and a live key in the sandbox, where the key shows which it is.
+
+| Provider | What is caught |
+| --- | --- |
+| Moyasar, Tap, Checkout.com, Tabby | A test key in production, and a live key in the sandbox |
+| iyzico | A sandbox key in production |
+| All others | Nothing. Check by hand before you go live |
+
+The `mock` provider refuses to run in production.
+
+## Options that only one provider knows
+
+`providerOptions` in a request carries what no other provider has. Each connector reads its own part and ignores the rest.
+
+```js
+await payments.create({ ...request, providerOptions: { iyzico: { identityNumber: buyer.identityNumber } } });
+```
+
+iyzico insists on the buyer's identity number. Hand it over when the payment is created, and do not write it to your logs.
+
+## A file for the command line
+
+`npx bridrail-fintech` and the gateway also read `bridrail.config.json` from the current folder, or the file named with `--config`. It takes the same options as the constructor, except functions.
+
+```json
+{
+  "environment": "sandbox",
+  "providers": { "moyasar": {}, "tap": {} },
+  "routing": { "rules": [{ "when": { "currency": "SAR" }, "providers": ["moyasar", "tap"] }] }
+}
+```
+
+`PAYMENT_ENVIRONMENT` wins over the file. Keep credentials out of the file and in the environment, because files end up in Git. The library itself does not read this file: only the command line and the gateway do.

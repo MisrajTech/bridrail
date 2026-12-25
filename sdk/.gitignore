@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.tgz
+coverage/
+.env
+.env.*
+!.env.example
+.next/
+.data/
+next-env.d.ts
+*.tsbuildinfo
+clients/*/target/
+__pycache__/
+*.egg-info/
+clients/*/build/

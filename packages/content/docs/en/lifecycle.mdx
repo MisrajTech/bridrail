@@ -1,0 +1,118 @@
+---
+title: Payment lifecycle
+description: Eleven statuses cover everything that can happen to a payment. What each one lets you do, and why only succeeded means the money was taken.
+seoTitle: Payment statuses, authorize, capture, void | Bridrail
+status: Available
+sources: [src/types.ts, src/client.ts, src/connectors/tabby.ts, src/connectors/tamara.ts, docs/providers.md, src/web.ts]
+updated: 2026-12-24
+---
+Eleven words cover everything that can happen to a payment, whichever provider took it, and only one of them means that the money was taken: `succeeded`. A payment starts as `requires_action`, because the customer has to act. Every status after that tells you what to do next: deliver, wait, capture, offer another try, or find out what happened.
+
+## The eleven statuses
+
+| Status | What is true | What you do |
+| --- | --- | --- |
+| `requires_action` | The customer has something to do | Send them to `nextAction`, or wait |
+| `processing` | The provider is working on it, or a person there is reviewing it | Wait. Do not let the customer pay again |
+| `authorized` | The money is reserved, not taken | `capture` it or `void` it |
+| `succeeded` | The money was taken | Fulfil, if `isPaid` agrees and you have not refunded it |
+| `partially_refunded` | Part of the money went back | Nothing |
+| `refunded` | All of it went back | Nothing |
+| `voided` | The reservation was released | Nothing |
+| `failed` | The bank or the provider refused | Offer another try with a new key |
+| `canceled` | The customer or the shop stopped it | Offer another try |
+| `expired` | The payment page closed unused | Offer another try |
+| `unknown` | The provider said something that cannot be read safely | Do not fulfil, do not charge again, [find out](/docs/unknown-outcomes) |
+
+```text
+requires_action --> processing --> succeeded --> partially_refunded --> refunded
+       |                |
+       |                +--> authorized --> succeeded     (capture)
+       |                          |
+       |                          +-------> voided        (void)
+       |
+       +--> failed, canceled, expired
+```
+
+A payment can skip steps. A card payment usually goes from `requires_action` straight to `succeeded`.
+
+<Warning>
+PayTabs, ClickPay, HyperPay, iyzico, MyFatoorah, Thawani and Al Rajhi Bank go on calling a refunded payment paid. The library adds the refunds it knows, so the status here is still right, as long as it has a [store that lasts](/docs/idempotency). Record every refund with your own order as well.
+</Warning>
+
+## Three ways to learn the status
+
+1. **The customer returns.** Call `retrieve` on your return page. The visit itself proves nothing, because anybody can open that address.
+2. **A webhook arrives.** It covers the customer who paid and closed the browser. See [webhooks](/docs/webhooks).
+3. **You ask.** Run a job every few minutes over orders that are still open and have a payment id, and call `retrieve` for each. It covers the case in which the customer left and the webhook was lost.
+
+Use all three. Each one covers a failure of the other two, and they can arrive in any order. Write the code that marks an order as paid so that it can run twice without harm.
+
+## Reserve today, take when it ships
+
+With `capture: false` the provider only reserves the money. You take it with `capture` when you ship, or give it back with `void`.
+
+```js file=reserve.mjs run
+import { Payments } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const reserve = (reference) => payments.create({ amount: 15000, currency: 'SAR', reference, capture: false, idempotencyKey: reference });
+
+const shipped = await reserve('order-1008');
+console.log((await payments.retrieve(shipped.id)).status);
+const captured = await payments.capture(shipped.id, { amount: 12000, idempotencyKey: 'order-1008/capture' });
+console.log(captured.status, captured.amount);
+
+const outOfStock = await reserve('order-1009');
+const released = await payments.void(outOfStock.id, { idempotencyKey: 'order-1009/void' });
+console.log(released.status);
+```
+
+```text
+authorized
+succeeded 12000
+voided
+```
+
+- `capture` without an amount takes everything that was reserved. A smaller amount works only where the provider supports it (`capabilities.partialCapture`).
+- `capture` runs only on an `authorized` payment. On any other status it throws `invalid_request` and sends nothing.
+- `void` releases the money. Some providers also use it to cancel a payment that has not been settled yet.
+- Give both an `idempotencyKey`. A lost answer to a capture may mean that the money was taken.
+
+A reservation runs out, and the bank decides when. Capture early, and do not count on a fixed number of days.
+
+These connectors can reserve on their payment page: Tap, PayTabs, ClickPay, HyperPay, Checkout.com, iyzico and noon. Tabby and Tamara always reserve, as the next section says. With the others, a request with `capture: false` is ruled out before anything is sent.
+
+## Tabby and Tamara always reserve
+
+Tabby and Tamara never take the money at once. The customer's approval ends as `authorized`, even if you did not ask for that. The money is yours only after `capture`.
+
+<Warning>
+If you add Tabby or Tamara and wait for `succeeded`, their orders never finish, and the reservation expires. Handle `authorized` before you turn them on. `describe(provider)` says so in `capabilities.needsCapture`.
+</Warning>
+
+With Tamara, a capture also tells Tamara that the goods were shipped, so capture when that is true. Both take captures for the full amount only.
+
+The [checkout route](/docs/checkout) captures these reservations for you, unless you set `capture: 'later'`.
+
+## Captures that finish later
+
+With Checkout.com, `capture` and `void` are accepted at once and finished afterwards. They return `processing`. Wait for the webhook, or ask again with `retrieve`, before you record the money as taken. Paymob can answer in the same way.
+
+## Webhook events
+
+A webhook event has a `type` that follows the status.
+
+| Payment status | Event type |
+| --- | --- |
+| `requires_action`, `processing` | `payment.pending` |
+| `partially_refunded`, `refunded` | `payment.refunded` |
+| Any other | `payment.` and the status, such as `payment.succeeded` |
+
+Events about a refund itself are `refund.succeeded`, `refund.pending`, `refund.failed` and `refund.unknown`. A genuine webhook about something else has the type `other`.
+
+## What to tell the customer when it fails
+
+A payment with the status `failed` usually has a `failure`. Its `reason` is the same for every provider: `insufficient_funds`, `expired_card`, `wrong_details`, `limit`, `not_allowed`, `authentication` or `refused`.
+
+Show the customer something they can act on, such as "this card has expired". For `refused`, say only that the payment was refused. The bank may suspect fraud, and that is not for the page. Some providers report a failure without a reason, so do not assume that `failure` is there.

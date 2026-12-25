@@ -1,0 +1,71 @@
+---
+title: Glossary
+description: Acquirer, capture, webhook, halala. Short definitions of the payment terms in this documentation, each with the name it has in the code.
+seoTitle: Payment glossary for developers | Bridrail
+status: Available
+sources: [src/types.ts, src/errors.ts, src/policy.ts, src/health.ts, src/router.ts, docs/architecture.md]
+updated: 2026-12-24
+---
+This glossary explains every payment term that the documentation uses, in the one sense in which it is used here. Capture, for example, means taking money that was reserved earlier. Where a term has a name in the code, that name stands beside it.
+
+## Payments
+
+| Term | Meaning |
+| --- | --- |
+| Acquirer | The bank or company that holds your merchant account and passes card payments to the card networks. Your provider may be one, or work with one |
+| Authorize | To reserve money on a card without taking it. `capture: false` in the code |
+| Capture | To take money that was reserved. `capture` |
+| Decline | A refusal by the bank or the provider. A final answer. `declined` |
+| 3-D Secure | The step in which the customer's bank confirms that it is really them, often in the bank's app |
+| Fulfil | To hand over what was bought: ship it, or give access to it |
+| Minor unit | The smallest unit of a currency: the halala, the fils, the piastre. All amounts here are whole minor units |
+| Pay later | Paying in parts through a company such as Tabby or Tamara, which reserves first. You capture |
+| Provider | The company that takes the payment for you, such as Moyasar or Tap |
+| Reconcile | To compare what you recorded with what the provider says |
+| Refund | To return money that was taken. `refund` |
+| Saved card | A token from the provider that stands for a card. Only that provider can charge it. `savedCard.token` |
+| Settlement | The provider's transfer of your money to your bank account. The library does not cover it |
+| Void | To release reserved money. `void` |
+
+## In the library
+
+| Term | Meaning |
+| --- | --- |
+| Candidate | A provider that can take a certain payment, in the order in which it would be tried |
+| Circuit breaker | The part that pauses a provider after repeated failures, and tests it again later. `health` |
+| Conformance suite | The tests that every connector must pass. `conformanceCases` |
+| Connector | The file that speaks to one provider |
+| Failover | Trying the next provider when the first certainly did not process the payment |
+| Fingerprint | A hash of a request's details. It shows whether a repeated key belongs to the same request |
+| Idempotency key | A text that names one attempt, so that a repeat returns the first result. `idempotencyKey` |
+| Next action | What the customer has to do now. `nextAction` |
+| Outcome | Whether the provider may have acted on a failed request. `not_processed` or `unknown` |
+| Reference | Your order number. `reference` |
+| Route | The list of candidates for one payment, and the reasons for the others. `route` |
+| Simulation | A run of the real connector that stops before anything is sent. `simulate` |
+| Store | Where idempotency keys and handled webhook ids are kept. `store` |
+| Unknown outcome | A result nobody has learned yet. Money may have moved. `ambiguous_outcome` |
+| Webhook | A request from the provider to your server when something changed |
+
+## The gateway and agents
+
+| Term | Meaning |
+| --- | --- |
+| Approval | A signature by a person that lets one certain request go ahead |
+| Audit log | The record of who did what, in which each line contains the hash of the one before |
+| Gateway | The HTTP server that offers the library to other languages and to agents |
+| Grant | What one caller may do: operations, providers, limits, end date |
+| MCP | Model Context Protocol, the way in which AI agents use tools |
+| Operator | The owner of the credentials, who has no limits |
+| Policy | The file with all grants and approvers |
+| Replay | A repeated request that got the first result. `replayed: true` |
+
+## Status words
+
+| Word | Meaning |
+| --- | --- |
+| Available | It exists, and its tests pass |
+| Experimental | It exists, and its tests pass against prepared answers and practice providers. The next step is a recorded sandbox payment |
+| Planned | It does not exist yet |
+
+The statuses of a payment are in [payment lifecycle](/docs/lifecycle), and the error codes are in [errors](/docs/errors).

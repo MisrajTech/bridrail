@@ -1,0 +1,2496 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Bridrail gateway",
+    "version": "0.2.1",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "description": "The Bridrail contract over HTTP. Every payment id names its provider, so no payment is stored here."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080"
+    }
+  ],
+  "security": [
+    {
+      "key": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Whether the gateway is running",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "It is"
+          }
+        }
+      }
+    },
+    "/v1/providers": {
+      "get": {
+        "operationId": "list_providers",
+        "summary": "List payment providers",
+        "description": "Find providers by country, currency, payment method or ability. Start here. Contacts nobody.",
+        "x-stage": "discover",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "ISO 3166-1 alpha-2, for example SA.",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "ISO 4217, for example SAR.",
+              "pattern": "^[A-Z]{3}$"
+            }
+          },
+          {
+            "name": "paymentMethod",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only providers that accept this method.",
+              "enum": [
+                "card",
+                "visa",
+                "mastercard",
+                "amex",
+                "mada",
+                "knet",
+                "benefit",
+                "omannet",
+                "naps",
+                "troy",
+                "meeza",
+                "apple_pay",
+                "google_pay",
+                "samsung_pay",
+                "stc_pay",
+                "urpay",
+                "wallet",
+                "tabby",
+                "tamara"
+              ]
+            }
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only providers that can do this.",
+              "enum": [
+                "capture",
+                "void",
+                "refund",
+                "chargeSavedCard"
+              ]
+            }
+          },
+          {
+            "name": "configured",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "true: only those with credentials set here."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Use this as \"provider\"."
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Name."
+                          },
+                          "configured": {
+                            "type": "boolean",
+                            "description": "Whether its credentials are set here."
+                          },
+                          "countries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Where it signs merchants."
+                          },
+                          "currencies": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "paymentMethods": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "operations": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "What the connector can do."
+                          },
+                          "requires": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Fields it insists on with every payment. \"a|b\" means either."
+                          },
+                          "verification": {
+                            "type": "string",
+                            "description": "fixtures: only tested against prepared answers. sandbox or production: evidence is recorded.",
+                            "enum": [
+                              "fixtures",
+                              "sandbox",
+                              "production",
+                              "custom"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "configured",
+                          "countries",
+                          "currencies",
+                          "paymentMethods",
+                          "operations",
+                          "requires",
+                          "verification"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "providers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/providers/{provider}": {
+      "get": {
+        "operationId": "describe_provider",
+        "summary": "Describe one provider",
+        "description": "Everything about one provider: credentials it needs (names, never values), required fields, checkout type, limits and known gaps. Replaces reading its documentation. Contacts nobody.",
+        "x-stage": "discover",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Provider id, for example moyasar.",
+              "pattern": "^[a-z0-9-]{1,40}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Use this as \"provider\"."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Name."
+                    },
+                    "configured": {
+                      "type": "boolean",
+                      "description": "Whether its credentials are set here."
+                    },
+                    "countries": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Where it signs merchants."
+                    },
+                    "currencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "paymentMethods": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the connector can do."
+                    },
+                    "requires": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Fields it insists on with every payment. \"a|b\" means either."
+                    },
+                    "verification": {
+                      "type": "string",
+                      "description": "fixtures: only tested against prepared answers. sandbox or production: evidence is recorded.",
+                      "enum": [
+                        "fixtures",
+                        "sandbox",
+                        "production",
+                        "custom"
+                      ]
+                    },
+                    "checkout": {
+                      "type": "string",
+                      "description": "How the customer pays.",
+                      "enum": [
+                        "redirect",
+                        "form",
+                        "widget"
+                      ]
+                    },
+                    "authorize": {
+                      "type": "boolean",
+                      "description": "Can reserve now and capture later."
+                    },
+                    "needsCapture": {
+                      "type": "boolean",
+                      "description": "Always ends as authorized: capture_payment takes the money."
+                    },
+                    "partialCapture": {
+                      "type": "boolean",
+                      "description": "Can capture part."
+                    },
+                    "partialRefund": {
+                      "type": "boolean",
+                      "description": "Can refund part."
+                    },
+                    "saveCard": {
+                      "type": "boolean",
+                      "description": "Can keep a card."
+                    },
+                    "cardFields": {
+                      "type": "object",
+                      "properties": {
+                        "wallets": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Wallets it can show a button for."
+                        },
+                        "how": {
+                          "type": "string",
+                          "description": "token: makes a cardToken for create_payment. widget: create_payment with cardForm here opens it.",
+                          "enum": [
+                            "token",
+                            "widget"
+                          ]
+                        },
+                        "settings": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "how",
+                        "settings"
+                      ],
+                      "description": "The provider's card form for your page, when it is set up. For the browser; nothing in it is secret."
+                    },
+                    "webhook": {
+                      "type": "object"
+                    },
+                    "credentials": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "Name."
+                          },
+                          "variable": {
+                            "type": "string",
+                            "description": "Environment variable that sets it."
+                          },
+                          "required": {
+                            "type": "boolean",
+                            "description": "Needed."
+                          },
+                          "description": {
+                            "type": "string",
+                            "description": "What it is and where to find it."
+                          },
+                          "values": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "variable",
+                          "required",
+                          "description"
+                        ]
+                      }
+                    },
+                    "limitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "documentation": {
+                      "type": "string",
+                      "description": "The provider's documentation."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "configured",
+                    "countries",
+                    "currencies",
+                    "paymentMethods",
+                    "operations",
+                    "requires",
+                    "verification",
+                    "checkout",
+                    "credentials",
+                    "limitations"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/configuration": {
+      "get": {
+        "operationId": "check_configuration",
+        "summary": "Check configuration and permissions",
+        "description": "Which providers are ready, which credentials are missing, whether this is sandbox or production, and what you are allowed to do. Checks presence and shape only; contacts nobody and never shows a value.",
+        "x-stage": "discover",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Provider id, for example moyasar.",
+              "pattern": "^[a-z0-9-]{1,40}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "environment": {
+                      "type": "string",
+                      "description": "Real money only moves in production.",
+                      "enum": [
+                        "sandbox",
+                        "production"
+                      ]
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "description": "At least one provider can be used."
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "description": "Provider id."
+                          },
+                          "ready": {
+                            "type": "boolean",
+                            "description": "Credentials are present and well formed."
+                          },
+                          "missing": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Environment variables to set."
+                          },
+                          "problem": {
+                            "type": "string",
+                            "description": "What is wrong."
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "ready"
+                        ]
+                      }
+                    },
+                    "permissions": {
+                      "type": "object",
+                      "properties": {
+                        "caller": {
+                          "type": "string",
+                          "description": "The grant you act under."
+                        },
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What you may call."
+                        },
+                        "providers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Providers you may use; all when absent."
+                        },
+                        "referencePrefix": {
+                          "type": "string",
+                          "description": "Your references must start with this."
+                        },
+                        "limits": {
+                          "type": "object",
+                          "description": "Per currency, in minor units. \"day\" is the UTC day."
+                        },
+                        "approvalAbove": {
+                          "type": "object",
+                          "description": "Above these amounts a person must approve."
+                        },
+                        "production": {
+                          "type": "boolean",
+                          "description": "May execute in production."
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "description": "When the grant ends."
+                        }
+                      },
+                      "required": [
+                        "caller",
+                        "operations",
+                        "production"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "environment",
+                    "ready",
+                    "providers",
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/simulations": {
+      "post": {
+        "operationId": "simulate_payment",
+        "summary": "Simulate a payment",
+        "description": "What create_payment would do with the same input: validation, provider choice with a reason for each one ruled out, fees from configured rates, your permission, and the request that would be sent. Contacts nobody. Always run this first.",
+        "x-stage": "simulate",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole minor units: 15000 is SAR 150.00, and 15000 is KWD 15.000 (KWD, BHD, OMR, JOD, IQD, TND and LYD have three decimals)."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "ISO 4217, for example SAR.",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "Your order number. The same reference with the same details never creates a second payment.",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Use this provider. When omitted, the configured routing chooses.",
+                    "pattern": "^[a-z0-9-]{1,40}$"
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "description": "Only choose providers that accept this method.",
+                    "enum": [
+                      "card",
+                      "visa",
+                      "mastercard",
+                      "amex",
+                      "mada",
+                      "knet",
+                      "benefit",
+                      "omannet",
+                      "naps",
+                      "troy",
+                      "meeza",
+                      "apple_pay",
+                      "google_pay",
+                      "samsung_pay",
+                      "stc_pay",
+                      "urpay",
+                      "wallet",
+                      "tabby",
+                      "tamara"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "ISO 3166-1 alpha-2, for example SA.",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "returnUrl": {
+                    "type": "string",
+                    "description": "Where the customer returns after paying. Most providers need it. Returning proves nothing: check with get_payment.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "cancelUrl": {
+                    "type": "string",
+                    "description": "Where the customer returns after giving up.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "webhookUrl": {
+                    "type": "string",
+                    "description": "For providers that take the webhook address with each payment.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Shown to the customer by most providers.",
+                    "maxLength": 500
+                  },
+                  "locale": {
+                    "type": "string",
+                    "description": "Language of the payment page.",
+                    "enum": [
+                      "ar",
+                      "en",
+                      "tr"
+                    ]
+                  },
+                  "capture": {
+                    "type": "boolean",
+                    "description": "false only reserves the money, for a later capture_payment. Default true."
+                  },
+                  "customer": {
+                    "$ref": "#/components/schemas/Customer"
+                  },
+                  "billing": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "shipping": {
+                    "$ref": "#/components/schemas/Address",
+                    "description": "Where the goods go. billing fills what is missing."
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Item"
+                    },
+                    "description": "The order's lines. Buy-now-pay-later providers insist on them.",
+                    "maxItems": 200
+                  },
+                  "taxAmount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The tax inside amount, in minor units."
+                  },
+                  "shippingAmount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The shipping inside amount, in minor units."
+                  },
+                  "saveCard": {
+                    "type": "boolean",
+                    "description": "Ask the provider to keep the card. The customer must have agreed."
+                  },
+                  "cardToken": {
+                    "type": "string",
+                    "description": "A one-time token from the provider's own card fields in the customer's browser. Never a card number. Needs provider.",
+                    "pattern": "^[A-Za-z][\\w-]{7,199}$"
+                  },
+                  "cardForm": {
+                    "type": "string",
+                    "description": "here: the provider's card form for your page, where it has one. Default page.",
+                    "enum": [
+                      "page",
+                      "here"
+                    ]
+                  },
+                  "providerOptions": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Options only one provider knows, by provider id."
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency",
+                  "reference"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean",
+                      "description": "Whether the payment would be sent."
+                    },
+                    "environment": {
+                      "type": "string",
+                      "description": "sandbox or production.",
+                      "enum": [
+                        "sandbox",
+                        "production"
+                      ]
+                    },
+                    "provider": {
+                      "type": "string",
+                      "description": "The provider that would be used."
+                    },
+                    "checkout": {
+                      "type": "string",
+                      "description": "How the customer would pay.",
+                      "enum": [
+                        "redirect",
+                        "form",
+                        "widget"
+                      ]
+                    },
+                    "route": {
+                      "type": "object",
+                      "properties": {
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "In the order they would be tried."
+                        },
+                        "excluded": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "description": "Provider id."
+                              },
+                              "reason": {
+                                "type": "string",
+                                "description": "Why not."
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "reason"
+                            ]
+                          }
+                        },
+                        "rule": {
+                          "type": "string",
+                          "description": "The routing rule that applied."
+                        },
+                        "strategy": {
+                          "type": "string",
+                          "description": "How candidates were ordered."
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "excluded",
+                        "strategy"
+                      ]
+                    },
+                    "fees": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "description": "Provider id."
+                          },
+                          "amount": {
+                            "type": "integer"
+                          },
+                          "currency": {
+                            "type": "string",
+                            "description": "ISO 4217."
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "amount",
+                          "currency"
+                        ]
+                      }
+                    },
+                    "feesNote": {
+                      "type": "string",
+                      "description": "Where the figures come from."
+                    },
+                    "wouldSend": {
+                      "type": "object",
+                      "description": "Method, address and body, without headers or secrets."
+                    },
+                    "afterCheckout": {
+                      "type": "string",
+                      "description": "What is left to do once the customer has paid."
+                    },
+                    "ifNoAnswer": {
+                      "type": "string",
+                      "description": "What happens if the provider never answers."
+                    },
+                    "policy": {
+                      "$ref": "#/components/schemas/PolicyVerdict"
+                    },
+                    "problem": {
+                      "type": "object",
+                      "description": "What went wrong and what to do next: code, message, outcome, nextStep."
+                    }
+                  },
+                  "required": [
+                    "accepted",
+                    "environment",
+                    "route",
+                    "fees",
+                    "feesNote",
+                    "policy"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{paymentId}/simulations": {
+      "post": {
+        "operationId": "simulate_change",
+        "summary": "Simulate a capture, void or refund",
+        "description": "Whether capture_payment, void_payment or refund_payment would be accepted, for how much, and whether you may. Reads the payment from the provider; changes nothing.",
+        "x-stage": "read",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The payment id exactly as returned, for example tap:chg_123.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "change": {
+                    "type": "string",
+                    "description": "What to simulate.",
+                    "enum": [
+                      "capture",
+                      "void",
+                      "refund"
+                    ]
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole minor units. Everything that is left when omitted."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "ISO 4217, for example SAR.",
+                    "pattern": "^[A-Z]{3}$"
+                  }
+                },
+                "required": [
+                  "change"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean",
+                      "description": "Whether the change would be sent."
+                    },
+                    "amount": {
+                      "type": "integer"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "ISO 4217."
+                    },
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    },
+                    "policy": {
+                      "$ref": "#/components/schemas/PolicyVerdict"
+                    },
+                    "problem": {
+                      "type": "object",
+                      "description": "What went wrong and what to do next: code, message, outcome, nextStep."
+                    }
+                  },
+                  "required": [
+                    "accepted",
+                    "policy"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments": {
+      "post": {
+        "operationId": "create_payment",
+        "summary": "Create a payment",
+        "description": "Creates a payment with the provider. The customer then finishes it through nextAction; card data never passes through here. Simulate first. After ambiguous_outcome never repeat: use find_payment.",
+        "x-stage": "execute",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole minor units: 15000 is SAR 150.00, and 15000 is KWD 15.000 (KWD, BHD, OMR, JOD, IQD, TND and LYD have three decimals)."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "ISO 4217, for example SAR.",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "Your order number. The same reference with the same details never creates a second payment.",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "Use this provider. When omitted, the configured routing chooses.",
+                    "pattern": "^[a-z0-9-]{1,40}$"
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "description": "Only choose providers that accept this method.",
+                    "enum": [
+                      "card",
+                      "visa",
+                      "mastercard",
+                      "amex",
+                      "mada",
+                      "knet",
+                      "benefit",
+                      "omannet",
+                      "naps",
+                      "troy",
+                      "meeza",
+                      "apple_pay",
+                      "google_pay",
+                      "samsung_pay",
+                      "stc_pay",
+                      "urpay",
+                      "wallet",
+                      "tabby",
+                      "tamara"
+                    ]
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "ISO 3166-1 alpha-2, for example SA.",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "returnUrl": {
+                    "type": "string",
+                    "description": "Where the customer returns after paying. Most providers need it. Returning proves nothing: check with get_payment.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "cancelUrl": {
+                    "type": "string",
+                    "description": "Where the customer returns after giving up.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "webhookUrl": {
+                    "type": "string",
+                    "description": "For providers that take the webhook address with each payment.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Shown to the customer by most providers.",
+                    "maxLength": 500
+                  },
+                  "locale": {
+                    "type": "string",
+                    "description": "Language of the payment page.",
+                    "enum": [
+                      "ar",
+                      "en",
+                      "tr"
+                    ]
+                  },
+                  "capture": {
+                    "type": "boolean",
+                    "description": "false only reserves the money, for a later capture_payment. Default true."
+                  },
+                  "customer": {
+                    "$ref": "#/components/schemas/Customer"
+                  },
+                  "billing": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "shipping": {
+                    "$ref": "#/components/schemas/Address",
+                    "description": "Where the goods go. billing fills what is missing."
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Item"
+                    },
+                    "description": "The order's lines. Buy-now-pay-later providers insist on them.",
+                    "maxItems": 200
+                  },
+                  "taxAmount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The tax inside amount, in minor units."
+                  },
+                  "shippingAmount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The shipping inside amount, in minor units."
+                  },
+                  "saveCard": {
+                    "type": "boolean",
+                    "description": "Ask the provider to keep the card. The customer must have agreed."
+                  },
+                  "cardToken": {
+                    "type": "string",
+                    "description": "A one-time token from the provider's own card fields in the customer's browser. Never a card number. Needs provider.",
+                    "pattern": "^[A-Za-z][\\w-]{7,199}$"
+                  },
+                  "cardForm": {
+                    "type": "string",
+                    "description": "here: the provider's card form for your page, where it has one. Default page.",
+                    "enum": [
+                      "page",
+                      "here"
+                    ]
+                  },
+                  "providerOptions": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Options only one provider knows, by provider id."
+                  },
+                  "approval": {
+                    "type": "string",
+                    "description": "The token a person gave you after approval_required.",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency",
+                  "reference"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "find_payment",
+        "summary": "Find a payment by reference",
+        "description": "Settles an ambiguous create: asks the provider whether a payment with this reference exists. \"found: false\" means the provider knows of none.",
+        "x-stage": "read",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Provider id, for example moyasar.",
+              "pattern": "^[a-z0-9-]{1,40}$"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your order number. The same reference with the same details never creates a second payment.",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "found": {
+                      "type": "boolean",
+                      "description": "Whether there is one."
+                    },
+                    "payment": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  },
+                  "required": [
+                    "found"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{paymentId}": {
+      "get": {
+        "operationId": "get_payment",
+        "summary": "Get a payment",
+        "description": "The provider's current answer about a payment. The only proof that it was paid.",
+        "x-stage": "read",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The payment id exactly as returned, for example tap:chg_123.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{paymentId}/capture": {
+      "post": {
+        "operationId": "capture_payment",
+        "summary": "Capture reserved money",
+        "description": "Takes money reserved with capture: false.",
+        "x-stage": "execute",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The payment id exactly as returned, for example tap:chg_123.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole minor units. Everything that is left when omitted."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "ISO 4217, for example SAR.",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "approval": {
+                    "type": "string",
+                    "description": "The token a person gave you after approval_required.",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{paymentId}/void": {
+      "post": {
+        "operationId": "void_payment",
+        "summary": "Release reserved money",
+        "description": "Releases reserved money, or cancels a payment the provider has not settled yet.",
+        "x-stage": "execute",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The payment id exactly as returned, for example tap:chg_123.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "approval": {
+                    "type": "string",
+                    "description": "The token a person gave you after approval_required.",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{paymentId}/refunds": {
+      "post": {
+        "operationId": "refund_payment",
+        "summary": "Refund a payment",
+        "description": "Returns money to the customer. An identical request within 24 hours returns the first refund; for a second equal refund pass a new idempotencyKey. All refunds of a payment together never return more than was paid. After ambiguous_outcome the refund counts as made until a person has settled it.",
+        "x-stage": "execute",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The payment id exactly as returned, for example tap:chg_123.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole minor units. Everything that is left when omitted."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "ISO 4217, for example SAR.",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "For your records and the provider.",
+                    "maxLength": 200
+                  },
+                  "approval": {
+                    "type": "string",
+                    "description": "The token a person gave you after approval_required.",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refund"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/{paymentId}/refunds/{refundId}": {
+      "get": {
+        "operationId": "get_refund",
+        "summary": "Get a refund",
+        "description": "The provider's current answer about a refund of this payment.",
+        "x-stage": "read",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The payment id exactly as returned, for example tap:chg_123.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "refundId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The refund id as returned.",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refund"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/saved-card-charges": {
+      "post": {
+        "operationId": "charge_saved_card",
+        "summary": "Charge a saved card",
+        "description": "Charges a card the customer agreed to keep, without the customer present.",
+        "x-stage": "execute",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Names one attempt. A repeat with the same key returns the first result. Needed only to ask for a second, separate attempt.",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "savedCard.token, exactly as returned.",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Whole minor units: 15000 is SAR 150.00, and 15000 is KWD 15.000 (KWD, BHD, OMR, JOD, IQD, TND and LYD have three decimals)."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "ISO 4217, for example SAR.",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "Your order number. The same reference with the same details never creates a second payment.",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Shown to the customer by most providers.",
+                    "maxLength": 500
+                  },
+                  "returnUrl": {
+                    "type": "string",
+                    "description": "For providers that may still ask the customer.",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "customer": {
+                    "$ref": "#/components/schemas/Customer"
+                  },
+                  "approval": {
+                    "type": "string",
+                    "description": "The token a person gave you after approval_required.",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "token",
+                  "amount",
+                  "currency",
+                  "reference"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Payment"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reconciliations": {
+      "post": {
+        "operationId": "reconcile_payments",
+        "summary": "Reconcile payments",
+        "description": "Compares what you recorded with what the providers say now, for up to 50 payments. Changes nothing.",
+        "x-stage": "read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "paymentId": {
+                          "type": "string",
+                          "description": "The payment id exactly as returned, for example tap:chg_123.",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Whole minor units: 15000 is SAR 150.00, and 15000 is KWD 15.000 (KWD, BHD, OMR, JOD, IQD, TND and LYD have three decimals)."
+                        },
+                        "currency": {
+                          "type": "string",
+                          "description": "ISO 4217, for example SAR.",
+                          "pattern": "^[A-Z]{3}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "description": "The status you recorded.",
+                          "enum": [
+                            "requires_action",
+                            "processing",
+                            "authorized",
+                            "succeeded",
+                            "partially_refunded",
+                            "refunded",
+                            "voided",
+                            "failed",
+                            "canceled",
+                            "expired",
+                            "unknown"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "paymentId",
+                        "amount",
+                        "currency"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "What you recorded.",
+                    "maxItems": 50
+                  }
+                },
+                "required": [
+                  "payments"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "matched": {
+                      "type": "integer"
+                    },
+                    "mismatched": {
+                      "type": "integer"
+                    },
+                    "unresolved": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "paymentId": {
+                            "type": "string",
+                            "description": "Payment id."
+                          },
+                          "result": {
+                            "type": "string",
+                            "description": "unresolved: the provider could not say.",
+                            "enum": [
+                              "matched",
+                              "mismatched",
+                              "unresolved"
+                            ]
+                          },
+                          "differences": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string",
+                                  "description": "Field."
+                                },
+                                "recorded": {},
+                                "provider": {}
+                              },
+                              "required": [
+                                "field"
+                              ]
+                            }
+                          },
+                          "problem": {
+                            "type": "object",
+                            "description": "What went wrong and what to do next: code, message, outcome, nextStep."
+                          }
+                        },
+                        "required": [
+                          "paymentId",
+                          "result",
+                          "differences"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "matched",
+                    "mismatched",
+                    "unresolved",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/{provider}": {
+      "post": {
+        "operationId": "receive_webhook",
+        "summary": "Point a provider's webhooks here. Verified by its signature, then forwarded to your application",
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "*/*": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Passed on"
+          },
+          "default": {
+            "description": "An error, with `nextStep` saying what to do.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Provider calls and durations for Prometheus. Only for the operator",
+        "responses": {
+          "200": {
+            "description": "Metrics",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "post": {
+        "operationId": "mcp",
+        "summary": "The same operations as MCP tools (Streamable HTTP)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A JSON-RPC answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification was accepted"
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "event": {
+      "post": {
+        "operationId": "forwarded_event",
+        "summary": "What your application receives",
+        "description": "Signed in `x-bridrail-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"t.body\">`. Handle each `id` once: providers deliver again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "type",
+                  "provider"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "payment": {
+                    "$ref": "#/components/schemas/Payment"
+                  },
+                  "refund": {
+                    "$ref": "#/components/schemas/Refund"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Accepted. Anything else makes the provider deliver again."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Keep this. It names the provider."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Provider id."
+          },
+          "status": {
+            "type": "string",
+            "description": "Only succeeded means the money was taken. unknown: do not fulfil and do not charge again.",
+            "enum": [
+              "requires_action",
+              "processing",
+              "authorized",
+              "succeeded",
+              "partially_refunded",
+              "refunded",
+              "voided",
+              "failed",
+              "canceled",
+              "expired",
+              "unknown"
+            ]
+          },
+          "transactionId": {
+            "type": "string",
+            "description": "The provider's id for the money movement, once there is one."
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217."
+          },
+          "amountRefunded": {
+            "type": "integer"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Your order number."
+          },
+          "nextAction": {
+            "$ref": "#/components/schemas/NextAction"
+          },
+          "failure": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Reason."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why a card was refused, the same for every provider. refused: nothing more is known or should be said.",
+                "enum": [
+                  "insufficient_funds",
+                  "expired_card",
+                  "wrong_details",
+                  "limit",
+                  "not_allowed",
+                  "authentication",
+                  "refused"
+                ]
+              },
+              "providerCode": {
+                "type": "string",
+                "description": "The provider's own code."
+              },
+              "message": {
+                "type": "string",
+                "description": "For people."
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          },
+          "savedCard": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Only this provider can charge it."
+              },
+              "brand": {
+                "type": "string",
+                "description": "Card brand."
+              },
+              "last4": {
+                "type": "string",
+                "description": "Last four digits."
+              }
+            },
+            "required": [
+              "token"
+            ]
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "True when this is the result of an earlier, identical request. Nothing new happened."
+          },
+          "auditId": {
+            "type": "string",
+            "description": "Entry in the audit log."
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "status"
+        ]
+      },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Refund id."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Provider id."
+          },
+          "paymentId": {
+            "type": "string",
+            "description": "The payment it belongs to."
+          },
+          "status": {
+            "type": "string",
+            "description": "Only succeeded means the money went back.",
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed",
+              "unknown"
+            ]
+          },
+          "amount": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217."
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "True when this is the result of an earlier, identical request."
+          },
+          "auditId": {
+            "type": "string",
+            "description": "Entry in the audit log."
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "paymentId",
+          "status"
+        ]
+      },
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "description": "Given name."
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Family name."
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address."
+          },
+          "phone": {
+            "type": "string",
+            "description": "E.164, for example +966501234567."
+          },
+          "registeredAt": {
+            "type": "string",
+            "description": "When they became your customer, ISO 8601. For buy now, pay later.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+          },
+          "paidOrders": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Orders they paid you for before."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Some providers insist on parts of this; describe_provider says which."
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "line1": {
+            "type": "string",
+            "description": "Street address."
+          },
+          "city": {
+            "type": "string",
+            "description": "City."
+          },
+          "state": {
+            "type": "string",
+            "description": "State or region."
+          },
+          "postalCode": {
+            "type": "string",
+            "description": "Postal code."
+          },
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2, for example SA.",
+            "pattern": "^[A-Z]{2}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What it is.",
+            "minLength": 1
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many."
+          },
+          "unitAmount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Whole minor units, for one."
+          },
+          "reference": {
+            "type": "string",
+            "description": "Your SKU."
+          },
+          "category": {
+            "type": "string",
+            "description": "For example Electronics."
+          },
+          "url": {
+            "type": "string",
+            "description": "Its page.",
+            "pattern": "^https?://",
+            "maxLength": 2000
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "Its picture.",
+            "pattern": "^https?://",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "name",
+          "quantity",
+          "unitAmount"
+        ],
+        "additionalProperties": false
+      },
+      "NextAction": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "What the customer has to do.",
+            "enum": [
+              "redirect",
+              "form",
+              "widget"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Open it (redirect) or post the fields to it from the customer's browser (form)."
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "scriptUrl": {
+            "type": "string",
+            "description": "Load this script (widget)."
+          },
+          "integrity": {
+            "type": "string",
+            "description": "Its integrity hash."
+          },
+          "brands": {
+            "type": "string",
+            "description": "Brands for the widget."
+          },
+          "form": {
+            "type": "string",
+            "description": "Whose form it is, when not HyperPay's."
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What that form is started with."
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "description": "Give this to the customer. Nobody else can finish the payment."
+      },
+      "PolicyVerdict": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "description": "What would happen if you executed this now.",
+            "enum": [
+              "allowed",
+              "approval_required",
+              "denied"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why."
+          },
+          "approvalRequest": {
+            "type": "string",
+            "description": "Give this to a person, who can approve it with `bridrail-fintech approve`."
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "description": "Whether you may do it."
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_request",
+                  "invalid_webhook",
+                  "declined",
+                  "permission_denied",
+                  "limit_exceeded",
+                  "approval_required",
+                  "not_found",
+                  "idempotency_conflict",
+                  "idempotency_in_progress",
+                  "unsupported_operation",
+                  "no_route",
+                  "rate_limited",
+                  "configuration_error",
+                  "authentication_error",
+                  "provider_error",
+                  "provider_unavailable",
+                  "ambiguous_outcome",
+                  "unauthorized",
+                  "origin_not_allowed",
+                  "invalid_json",
+                  "invalid_path",
+                  "body_too_large",
+                  "too_many_requests",
+                  "webhook_forwarding_not_configured",
+                  "webhook_forwarding_failed",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "not_processed",
+                  "unknown"
+                ],
+                "description": "unknown: the provider may have acted. Look before you repeat."
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "nextStep": {
+                "type": "string",
+                "description": "What to do now."
+              },
+              "provider": {
+                "type": "string"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "providerCode": {
+                "type": "string"
+              },
+              "httpStatus": {
+                "type": "integer"
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "approvalRequest": {
+                "type": "string"
+              },
+              "attempts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "name": "bridrail-fintech-checkout",
+  "version": "0.2.1",
+  "description": "One checkout for every payment provider that Bridrail supports: headless, or ready-made web components for React, Next.js, Vue, Angular, Svelte and plain HTML. Arabic and English, with the riyal's and dirham's own signs.",
+  "keywords": [
+    "checkout",
+    "payments",
+    "payment form",
+    "payment gateway",
+    "web-components",
+    "headless",
+    "react",
+    "nextjs",
+    "vue",
+    "svelte",
+    "angular",
+    "rtl",
+    "arabic",
+    "middle east",
+    "gcc",
+    "mena",
+    "saudi arabia",
+    "saudi-arabia",
+    "mada",
+    "knet",
+    "benefit",
+    "stc pay",
+    "apple pay",
+    "tabby",
+    "tamara",
+    "moyasar",
+    "tap payments",
+    "hyperpay",
+    "paytabs",
+    "myfatoorah",
+    "paymob",
+    "checkout.com",
+    "riyal",
+    "dirham",
+    "bnpl",
+    "typescript"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MisrajTech/bridrail.git",
+    "directory": "sdk/packages/checkout"
+  },
+  "bugs": {
+    "url": "https://github.com/MisrajTech/bridrail/issues",
+    "email": "hello@misraj.ai"
+  },
+  "author": "BrdgPay",
+  "homepage": "https://rails.brdgpay.com",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/elements.js",
+    "./dist/island.js",
+    "./dist/templates.js",
+    "./dist/lab.js",
+    "./dist/panel.js",
+    "./dist/logos.js"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./island": {
+      "types": "./dist/island.d.ts",
+      "default": "./dist/island.js"
+    },
+    "./templates": {
+      "types": "./dist/templates.d.ts",
+      "default": "./dist/templates.js"
+    },
+    "./panel": {
+      "types": "./dist/panel.d.ts",
+      "default": "./dist/panel.js"
+    },
+    "./lab": {
+      "types": "./dist/lab.d.ts",
+      "default": "./dist/lab.js"
+    },
+    "./headless": {
+      "types": "./dist/headless.d.ts",
+      "default": "./dist/headless.js"
+    },
+    "./cards": {
+      "types": "./dist/cards.d.ts",
+      "default": "./dist/cards.js"
+    },
+    "./logos": {
+      "types": "./dist/logos.d.ts",
+      "default": "./dist/logos.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./marks": {
+      "types": "./dist/marks.d.ts",
+      "default": "./dist/marks.js"
+    },
+    "./signs": {
+      "types": "./dist/signs.d.ts",
+      "default": "./dist/signs.js"
+    },
+    "./theme": {
+      "types": "./dist/theme.d.ts",
+      "default": "./dist/theme.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "studio",
+    "templates",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild checkout=src/index.ts island=src/all-island.ts templates=src/all-templates.ts logos=src/logos.ts lab=src/all-lab.ts --bundle --minify --format=esm --target=es2022 --charset=utf8 --outdir=dist --out-extension:.js=.min.js",
+    "prepack": "npm run build",
+    "test": "node --test \"test/*.test.ts\"",
+    "studio": "node studio/serve.mjs",
+    "cards": "node scripts/cards.mjs",
+    "logos": "node scripts/logos.mjs",
+    "check": "node scripts/cards.mjs --check && node scripts/logos.mjs --check && npm run build && tsc -p templates/tsconfig.json && npm test && node test/size.mjs",
+    "test:browser": "node test/issues.mjs && node test/templates.mjs && node test/cards.mjs && node test/forms.mjs && node test/frameworks.mjs"
+  },
+  "peerDependencies": {
+    "bridrail-fintech": ">=0.2.0",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/react": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "bridrail-fintech": "file:../..",
+    "motion": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.9.0"
+  },
+  "bin": {
+    "bridrail-fintech-checkout-studio": "studio/serve.mjs"
+  }
+}

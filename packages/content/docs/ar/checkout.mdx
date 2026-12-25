@@ -1,0 +1,137 @@
+---
+title: مكوّنات صفحة الدفع
+description: صفحة دفع بالعربية والإنجليزية لأي مزوّد ضبطته. مسار واحد على الخادم، ودالتان تكتبهما أنت، ومكوّن واحد، وثمانية قوالب.
+seoTitle: مكوّنات صفحة دفع عربية جاهزة | Bridrail
+status: Experimental
+sources: [packages/checkout/README.md, packages/checkout/src/server.ts, packages/checkout/src/rules.ts, packages/checkout/src/shared.ts, packages/checkout/src/react.ts, packages/checkout/src/theme.ts]
+updated: 2026-12-24
+---
+تكتب أنت دالتين: واحدة تجد الطلب وأخرى تحفظه. وتتولى `bridrail-fintech-checkout` بقية صفحة الدفع: مسار واحد على الخادم، ومجموعة مكوّنات تعرض طرق الدفع التي يتيحها المزوّدون الذين ضبطتهم، بالعربية والإنجليزية، ومن اليمين إلى اليسار حيث يجب. هي حزمة ثانية اختيارية، وتغيير المزوّد لا يغيّر الصفحة.
+
+ابنِ الصفحة أولًا أمام مزوّدي التدريب في [الاختبار](/docs/testing)، ففيهم صفحة دفع وحالات رفض وإشعارات. ثم نفّذ عملية في بيئة الاختبار بحسابك أنت، وبعدها ابدأ البيع.
+
+## مسار الخادم
+
+```js file=checkout-route.mjs run
+import { Payments } from 'bridrail-fintech';
+import { checkoutRoute } from 'bridrail-fintech-checkout/server';
+
+const orders = new Map([['4471', { amount: 24900, currency: 'SAR', status: 'open', attempts: [], version: 1 }]]); // your database
+
+const checkout = checkoutRoute(new Payments({ provider: 'mock' }), {
+  url: 'https://shop.example/api/checkout',
+  resultUrl: (id) => `https://shop.example/orders/${id}`,
+  order: (id) => orders.get(id),
+  save(id, { attempts, status, before }, was) {
+    const order = orders.get(id);
+    if (order.version !== was.version) return false; // somebody else wrote first: the checkout reads again
+    orders.set(id, { ...order, attempts, status, version: order.version + 1 });
+    if (status === 'paid' && before !== 'paid') console.log('fulfil order', id);
+  },
+});
+
+// What the components in the browser do, step by step.
+const base = 'https://shop.example/api/checkout';
+const session = await (await checkout(new Request(`${base}/session?order=4471`))).json();
+console.log(session.status, session.methods.map(({ id }) => id).join(', '));
+
+const pay = await checkout(new Request(`${base}/pay`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ order: '4471', method: 'card', locale: 'ar', amount: 24900 }),
+}));
+console.log(pay.status, (await pay.json()).next.type);
+
+const back = await checkout(new Request(`${base}/return?order=4471`));
+console.log(back.status, back.headers.get('location'));
+```
+
+```text
+open card
+200 redirect
+fulfil order 4471
+303 https://shop.example/orders/4471
+```
+
+تعيد `checkoutRoute` دالة تأخذ `Request` وتعيد `Response`، فتناسب <bdi>Next.js</bdi> و<bdi>Hono</bdi> و<bdi>SvelteKit</bdi> و<bdi>Remix</bdi> و<bdi>Astro</bdi> مباشرة. ركّبها على مسار يلتقط كل ما تحت `url`، لطلبات <bdi>GET</bdi> و<bdi>POST</bdi>. وتجد مثالًا كاملًا في [صفحة دفع في <bdi>Next.js</bdi>](/guides/nextjs-checkout).
+
+## الدالتان اللتان تكتبهما
+
+**`order(id, request)`** تعيد الطلب: المبلغ والعملة وآخر ما حفظته `save`. من هنا وحده يأتي المبلغ. لا يخبرنا المتصفح إلا بالإجمالي الذي رآه العميل، وإذا لم يعد هذا إجمالي الطلب فلا يبدأ شيء. و`request` هو طلب <bdi>HTTP</bdi> القادم من متصفح العميل. إذا كانت أرقام طلبات الشراء عندك سهلة التخمين، فتأكد به أن طلب الشراء يخص هذا العميل. ويغيب هذا المعامل عندما يكون السائل إشعار <bdi>webhook</bdi>.
+
+**`save(id, change, was)`** تحفظ ما عُرف عن الدفع.
+
+| الحقل | المعنى |
+| --- | --- |
+| `attempts` | كل محاولات دفع هذا الطلب. احفظ القائمة كما جاءت |
+| `status` | حالة الطلب الآن |
+| `before` | حالته قبل ذلك |
+| `payment` | العملية التي حسمت الحالة |
+| `paidAgain` | عمليات يجب ردّ مبلغها، لأن العميل دفع أكثر من مرة |
+
+سلّم الطلب عندما يتحول إلى مدفوع، وليس في أي لحظة أخرى: `status === 'paid' && before !== 'paid'`. قد تُستدعى `save` من جديد لطلب مدفوع أصلًا. أضفه إلى قائمة «ينتظر التسليم» في الكتابة نفسها التي تحفظ `status`، ودع مهمة مستقلة تسلّمه. لو فشل التسليم هنا، لبقي الطلب مدفوعًا ولم يرسله أحد.
+
+## الطلب نفسه يمنع عملية ثانية
+
+لا تحتاج صفحة الدفع إلى قاعدة بيانات ولا طابور ولا خدمة أقفال، لأن طلب العميل عندك يؤدي هذا الدور. تُكتب كل محاولة عليه قبل سؤال أي مزوّد، فلا يستطيع بدء العملية إلا خادم واحد من الاثنين. وهذا لا ينجح إلا إذا رفضت `save` الكتابة المتأخرة. أعطِ الطلب حقل `version`، ولا تكتب إلا إذا كان ما يزال كما في `was`، وأعد `false` إن لم يكن كذلك. عندئذ تقرأ صفحة الدفع الطلب من جديد. المثال أعلاه يفعل ذلك.
+
+## حالة الطلب
+
+| `status` | ما تعنيه للمتجر |
+| --- | --- |
+| `open` | لم يُدفع بعد |
+| `processing` | المزوّد غير متأكد أو لم يجب. لا يستطيع أحد الدفع مرة أخرى في هذه الأثناء |
+| `paid` | أُخذ المال بمبلغ الطلب وعملته |
+| `failed` | لم تنجح محاولة، وتجوز أخرى |
+| `unresolved` | لا يُعرف هل انتقل المال، أو دُفع مبلغ آخر. يجب أن ينظر شخص في الأمر |
+| `refunded` | رُدّ المبلغ. سبعة مزوّدين لا يقولون ذلك بأنفسهم، ومع [مخزن دائم](/docs/idempotency) تعرفه الحزمة رغم ذلك |
+
+الطلبات التي تبقى `open` أو `processing` أو `unresolved` تحتاج إلى من يسأل عنها. شغّل `checkout.settle(id)` كل بضع دقائق للطلبات التي لها محاولات. تسأل هذه الدالة المزوّد وتحفظ الجواب. وما يقوله المتصفح أو الإشعار سبب للسؤال، وليس هو الجواب.
+
+## المكوّن
+
+```tsx
+import { Checkout } from 'bridrail-fintech-checkout/react';
+
+<Checkout order="4471" locale="ar" />
+```
+
+ودون <bdi>React</bdi> استورد `bridrail-fintech-checkout` مرة واحدة واكتب `<fr-checkout order="4471" locale="ar"></fr-checkout>`. يعمل هذا في <bdi>Vue</bdi> و<bdi>Svelte</bdi> و<bdi>Angular</bdi> وصفحات <bdi>HTML</bdi> العادية. يعرض المكوّن الاختيار أو الانتظار أو الإيصال بحسب الواقع، فاستخدم الصفحة نفسها في `resultUrl`.
+
+وإن أردت تصميمك الخاص، فإن `useCheckout` في <bdi>React</bdi> و`createCheckout` من `bridrail-fintech-checkout/headless` تعطيانك السلوك دون أي شكل. وتحتفظ `useCheckout` بأول طلب أعطيتها إياه، فضع `key={order}` على المكوّن الذي يستخدمها. وفي `bridrail-fintech-checkout/templates` ثمانية قوالب جاهزة تسأل أيضًا عن العنوان وطريقة التوصيل.
+
+## الضبط
+
+مرّر هذه القيم إلى `checkoutRoute` بجانب الدالتين. كلها <bdi>JSON</bdi> عادي.
+
+| القيمة | ما تفعله |
+| --- | --- |
+| `methods` و`hide` | أي طريقة دفع تأتي أولًا، وأيها لا تُعرض |
+| `layout` | `rows` أو `tiles` أو `wallet` |
+| `theme` | نمط `preset` والألوان واستدارة الحواف والكثافة والحركة والخط. اكتب الألوان بصيغة `#rrggbb`، فقد يصبح نص الزر غير مقروء مع أسماء الألوان أو صيغة `rgb()` |
+| `split` | تعرض `{ "tabby": 4 }` المبلغ في أربعة أجزاء. خذ العدد من عقدك |
+| `capture` | `now` تحصّل ما يحجزه مزوّدو الدفع الآجل، و`later` تترك ذلك لك |
+| `card` | `page` صفحة المزوّد، و`here` تضع حقول المزوّد نفسه في صفحتك |
+| `only` | `payment` تلغي العنوان والتوصيل |
+
+## أين تُكتب البطاقة
+
+يكتب العميل بيانات بطاقته في صفحة المزوّد ما لم تضبط غير ذلك. ومع `card: 'here'` تظهر حقول المزوّد نفسه في صفحتك. هذه الحقول متاحة عند <bdi>Moyasar</bdi> و<bdi>Checkout.com</bdi> و<bdi>Tap</bdi> و<bdi>HyperPay</bdi>، وكلها ما عدا <bdi>HyperPay</bdi> تحتاج إلى مفتاح عام في متغيرات البيئة. والباقون يواصلون استخدام صفحاتهم.
+
+ليس في الحزمة ولا في مسارك حقل لرقم بطاقة. لكن هناك فرقًا مهمًا. حقول <bdi>Tap</bdi> و<bdi>Checkout.com</bdi> داخل إطارات لا تستطيع صفحتك قراءتها. أما نموذج <bdi>Moyasar</bdi> فيُرسم في الصفحة نفسها، فيستطيع أي سكربت آخر فيها قراءة ما يُكتب. أبعد السكربتات الأخرى عن تلك الصفحة، واقرأ [الأمان](/docs/security).
+
+## الإشعارات
+
+يستقبل المسار نفسه إشعارات <bdi>webhook</bdi> على `<url>/webhook/<provider>`. المزوّد الذي يأخذ العنوان مع كل عملية يحصل عليه تلقائيًا، وغيره تُدخل له العنوان في لوحة تحكمه. القائمة في [إشعارات <bdi>webhook</bdi>](/docs/webhooks).
+
+## جرّبها دون حساب
+
+يعطيك `PAYMENT_PROVIDER=mock` عميلًا يدفع دائمًا، دون صفحة تنظر إليها. وإذا أردت صفحة دفع وحالات رفض وإشعارات، فاستخدم مزوّدي التدريب في [الاختبار](/docs/testing).
+
+## قبل أن تبيع بها
+
+- عشرون محاولة على الأكثر لكل طلب.
+- ما دامت صفحة الدفع مفتوحة، يعيد زر الدفع العميل إليها مدة عشر دقائق، لأن صفحتين مفتوحتين قد تأخذان المال مرتين. ومع ذلك يستطيع من يفتح صفحتين قديمتين في تبويبين أن يدفع في الاثنتين. تصل العمليات الزائدة إلى `save` في `paidAgain`، فردّ مبلغها.
+- إذا وضعت مكوّنًا عربيًا في صفحة إنجليزية، فأحطه بعنصر عليه `lang="ar"`، ليقرأه قارئ الشاشة بصوت عربي.
+- بعد الدفع بلوحة المفاتيح يعود التركيز إلى أول الصفحة. حين يقول حدث `phase` إن الحالة `paid`، استدعِ `focus()` على عنوان من عندك عليه `tabindex="-1"`.
+- جرّب الصفحة على هاتفك وبقارئ شاشة، وجرّب <bdi>Apple Pay</bdi> على جهاز حقيقي إن كنت ستستخدمه.

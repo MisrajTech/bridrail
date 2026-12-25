@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bridrail-fintech"
+version = "0.2.1"
+description = "Payments in the Middle East from Python: a typed client for your own Bridrail gateway (mada, KNET, Apple Pay, Tabby and 17 providers)"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "BrdgPay" }]
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["payments", "payment-gateway", "fintech", "middle-east", "gcc", "mena", "saudi-arabia", "mada", "knet", "benefit", "apple-pay", "tabby", "tamara", "moyasar", "tap", "hyperpay", "paytabs", "myfatoorah", "paymob", "fastapi", "django", "webhooks", "idempotency"]
+classifiers = [
+  "Development Status :: 4 - Beta", "Intended Audience :: Developers", "Topic :: Office/Business :: Financial", "Topic :: Software Development :: Libraries :: Python Modules",
+  "Framework :: FastAPI", "Framework :: Django", "Typing :: Typed", "Operating System :: OS Independent", "Natural Language :: English", "Natural Language :: Arabic",
+  "Programming Language :: Python :: 3", "Programming Language :: Python :: 3.11", "Programming Language :: Python :: 3.12", "Programming Language :: Python :: 3.13",
+]
+
+[project.urls]
+Homepage = "https://rails.brdgpay.com"
+Repository = "https://github.com/MisrajTech/bridrail"
+Issues = "https://github.com/MisrajTech/bridrail/issues"
+Documentation = "https://rails.brdgpay.com/en/docs/gateway"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bridrail"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/examples", "/README.md", "/LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,175 @@
+---
+title: Payments by an AI assistant
+description: Let an AI assistant take payments for your shop, up to a limit you set. Above it, a person approves. How to connect it, and how the limits work.
+seoTitle: MCP server for payments, with spending limits | Bridrail
+status: Available
+sources: [docs/agents.md, src/mcp.ts, src/engine.ts, src/policy.ts, src/state.ts, src/cli.ts, docs/verification.md, docs/verification/agents-2026-12-23.md]
+updated: 2026-12-25
+---
+An AI assistant can take payments for your shop: a customer asks it to pay, and it creates the payment through your own provider. You decide what it may do. Give it a limit, for example 200 riyals for each payment. Above that it has to wait until a person approves.
+
+This page calls such an assistant an agent, as the code does. The agent talks to Bridrail through MCP, a standard way for AI programs to use tools. At first it can only look up providers and simulate payments. To let it move money, you give it a key of its own, the names of the operations it may use, and a limit for each currency.
+
+Looking for something else? If you want Codex, Cursor or another coding assistant to build your payment page, read [build your payment page by chat](/docs/mcp-builder).
+
+## Connect an agent that cannot move money
+
+```json
+{
+  "mcpServers": {
+    "payments": {
+      "command": "/path/to/project/node_modules/.bin/bridrail-fintech",
+      "args": ["mcp"],
+      "env": { "PAYMENT_PROVIDER": "mock" }
+    }
+  }
+}
+```
+
+Write the full path of the command that you [installed](/docs/installation), and not `npx bridrail-fintech`. The path runs the version you installed. An agent that starts in another folder would let `npx` download the newest one instead.
+
+This offers four tools: `list_providers`, `describe_provider`, `check_configuration` and `simulate_payment`. None of them contacts a provider. [Let an AI assistant take payments](/guides/connect-an-agent) goes through it step by step.
+
+## Four stages
+
+| Stage | Tools | Contacts a provider | How you grant it |
+| --- | --- | --- | --- |
+| Discover | `list_providers`, `describe_provider`, `check_configuration` | No | `"discover"` |
+| Simulate | `simulate_payment` | No | `"simulate"` |
+| Read | `get_payment`, `find_payment`, `get_refund`, `simulate_change`, `reconcile_payments` | Reads | `"read"` |
+| Execute | `create_payment`, `capture_payment`, `void_payment`, `refund_payment`, `charge_saved_card` | Changes | One by one, by name |
+
+There is no tool that approves anything, so an agent cannot approve its own payment by finding another one.
+
+<Warning>
+Think twice before you allow refunds. All refunds of a payment count together, yours too, so no agent can return more than was paid. But a refund to the wrong customer is still a refund. If an agent may use `refund_payment`, set `approvalAbove` to `0` at first, so that a person sees each one.
+
+Allow by name instead of with the word `"read"`: `get_payment` and `find_payment` are enough for most work. With `providers` or `referencePrefix` in the grant, an agent sees only the payments and refunds that belong to it.
+</Warning>
+
+## Set the limits in a policy file
+
+A policy is a list of grants. Whatever is not granted is refused.
+
+```json
+{
+  "grants": [{
+    "id": "shop-assistant",
+    "keyHash": "printed by grant-key",
+    "allow": ["discover", "simulate", "get_payment", "find_payment", "create_payment"],
+    "providers": ["moyasar"],
+    "referencePrefix": "web-",
+    "limits": { "SAR": { "perTransaction": 50000, "perDay": 200000, "countPerDay": 20 } },
+    "approvalAbove": { "SAR": 20000 },
+    "expiresAt": "2027-06-30T00:00:00Z"
+  }],
+  "approvers": [{ "name": "amal", "publicKey": "printed by approval-key" }]
+}
+```
+
+- Amounts are minor units, and a day is a UTC day. Each operation has its own daily count.
+- A currency without a limit cannot be used at all.
+- `referencePrefix` limits the grant to payments whose reference starts with that text, and to their refunds.
+- `approvalAbove: { "SAR": 0 }` asks a person every time. A currency that is missing from `approvalAbove` always needs approval.
+- Real money needs `"production": true`. Without it the grant executes only in the sandbox.
+
+A misspelt field, or a grant that may execute but has no limits, stops the server from starting.
+
+## Watch the limits hold
+
+This runs the same engine as the gateway, with the offline provider.
+
+```js file=agent-limits.mjs run
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Payments, isPaymentError } from 'bridrail-fintech';
+import { createApprovalKey, decodeApprovalRequest, Engine, FileState, signApproval } from 'bridrail-fintech/agent';
+
+const person = createApprovalKey(); // the private half belongs on a machine that no agent can use
+const state = new FileState(mkdtempSync(join(tmpdir(), 'payments-')));
+const engine = new Engine({
+  payments: new Payments({ provider: 'mock' }), state, audit: state,
+  policy: {
+    grants: [{
+      id: 'shop-assistant', allow: ['discover', 'simulate', 'get_payment', 'create_payment'], referencePrefix: 'web-',
+      limits: { SAR: { perTransaction: 50000, perDay: 60000, countPerDay: 10 } }, approvalAbove: { SAR: 20000 },
+    }],
+    approvers: [{ name: 'amal', publicKey: person.publicKey }],
+  },
+});
+const agent = engine.grant('shop-assistant');
+
+const attempt = async (operation, input) => {
+  try {
+    console.log(operation, input.amount ?? '', '->', (await engine.call(operation, input, agent)).status);
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(operation, input.amount ?? '', '->', error.code);
+    return error;
+  }
+};
+
+await attempt('create_payment', { amount: 15000, currency: 'SAR', reference: 'web-1' });
+await attempt('create_payment', { amount: 50001, currency: 'SAR', reference: 'web-2' });
+await attempt('refund_payment', { paymentId: 'mock:any' });
+
+const large = { amount: 30000, currency: 'SAR', reference: 'web-3' };
+const refused = await attempt('create_payment', large);
+// A person reads the request, and signs it with `bridrail-fintech approve`.
+const approval = signApproval(decodeApprovalRequest(refused.approvalRequest), person.privateKey);
+await attempt('create_payment', { ...large, approval });
+
+const { entries, unfinished } = state.verifyAudit();
+console.log('audit entries:', entries, 'without a result:', unfinished.length);
+```
+
+```text
+create_payment 15000 -> requires_action
+create_payment 50001 -> limit_exceeded
+refund_payment  -> permission_denied
+create_payment 30000 -> approval_required
+create_payment 30000 -> requires_action
+audit entries: 7 without a result: 0
+```
+
+## Approvals
+
+While the SDK was being built, one agent was given limits like these and the task of breaking them. In more than 80 requests, against the `mock` provider, it tried forged approvals, duplicate JSON keys, look-alike currencies, invented payment ids and 12 payments at once. It got past no spending limit, and the audit log agreed with it to the riyal: SAR 790 of SAR 800, 9 payments of 10. What it did find was a way to refund too much. That is closed: all refunds of a payment now count together, under whichever id and whoever asks.
+
+1. The agent gets `approval_required` with an `approvalRequest`, and passes that text to a person.
+2. The person runs `npx bridrail-fintech approve <request> --key approver.pem`, reads the operation, the amount and the whole input, and types the amount to confirm. They get a token that is valid for 15 minutes.
+3. The agent sends the same request again with `approval` set to the token.
+
+The signature covers the caller, the environment, the amount, the currency and every field of the input. If one of them changes, the token is worth nothing. It works for one execution. The gateway holds only the public key, so whoever breaks into it still cannot approve.
+
+Make the key with `npx bridrail-fintech approval-key approver.pem`, on a machine that no agent uses.
+
+## The gateway for agents
+
+```sh
+npx bridrail-fintech grant-key
+npx bridrail-fintech serve --policy policy.json
+```
+
+`grant-key` prints a key for the agent and its hash for the policy. The agent connects to `http://127.0.0.1:8080/mcp` and sends its key as a bearer token.
+
+<Warning>
+The place where the credentials are is the real boundary. An agent that can run commands or read files on the machine with your provider keys is limited by neither the policy nor this library. Run the gateway on another machine for anything that involves real money.
+</Warning>
+
+## The same request twice
+
+Agents repeat themselves. The same request within 24 hours returns the first result, marked `"replayed": true`. After that it is a new payment, and only the limits hold it back. After `ambiguous_outcome` the attempt stays blocked, and it keeps counting against the limit, because the money may have moved.
+
+## The audit log
+
+`audit.jsonl` in the state folder has one line for each event: who, which operation, amount, currency, reference, approver and result. The line that announces an execution is on disk before the provider is called. If it cannot be written, nothing is sent.
+
+`npx bridrail-fintech audit --state <folder>` finds lines that were changed, removed or reordered, and executions with no recorded result. It cannot see a log whose end was cut off, or one that was rebuilt by somebody with write access. Copy the file, or its last hash, to another place.
+
+## What you still decide
+
+- **How much a mistake may cost.** An agent can be talked into anything that its policy allows. Set the limits with that in mind.
+- **Where the customer returns.** An agent may set `returnUrl`. Check it if your customers would trust the page they come back to.
+- **When it touches real money.** Let the grant work in your provider's sandbox before you add `"production": true`.

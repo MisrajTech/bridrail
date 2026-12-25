@@ -1,0 +1,12 @@
+# Every issue goes through a form, so that it can be answered.
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/MisrajTech/bridrail/discussions/categories/q-a
+    about: For everything that is not a defect.
+  - name: Report a security weakness in private
+    url: https://github.com/MisrajTech/bridrail/security/advisories/new
+    about: Never open a public issue for it. Without a GitHub account, write to hello@misraj.ai.
+  - name: Write to the maintainers
+    url: https://github.com/MisrajTech/bridrail/blob/main/SUPPORT.md
+    about: For conduct reports and commercial questions, write to hello@misraj.ai.

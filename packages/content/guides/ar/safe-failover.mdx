@@ -1,0 +1,106 @@
+---
+title: اختبر التحويل عند العطل
+description: اختباران قصيران يثبتان أن متجرك ينتقل إلى المزوّد الثاني إذا تعذّر الوصول إلى الأول، ويتوقف إذا ضاع الجواب.
+seoTitle: اختبار التحويل بين مزوّدي الدفع عند العطل | Bridrail
+status: Available
+sources: [src/testing/index.ts, src/client.ts, src/health.ts, docs/safety.md, src/http.ts]
+updated: 2026-12-24
+---
+المتجر الذي ليس فيه تحويل يخسر عملية بيع أثناء العطل. والمتجر الذي فيه تحويل خاطئ يخصم من الناس مرتين. الفرق بينهما اختباران قصيران، تجريهما على جهازك في أجزاء من الثانية، بأجوبة معدّة مسبقًا بدل عطل حقيقي.
+
+يثبت الأول النصف الذي يريده الجميع: إذا تعذّر الوصول إلى المزوّد الأول، أخذ الثاني العملية. ويثبت الثاني النصف الذي يحميك: إذا ضاع جواب الأول، فلا يجوز للثاني أن يأخذها. وإن لم تحتفظ إلا بواحد منهما، فاحتفظ بالثاني.
+
+## 1. اكتب الاختبارين
+
+تقوم `fakeFetch` مقام الشبكة. تعطي الأجوبة التي أعددتها بالترتيب، وتسجّل كل طلب. احفظ هذا باسم `failover.test.mjs`:
+
+```js file=failover.test.mjs run
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Payments } from 'bridrail-fintech';
+import { fakeFetch } from 'bridrail-fintech/testing';
+
+const request = {
+  amount: 15000, currency: 'SAR', reference: 'order-1019', returnUrl: 'https://shop.example/return', idempotencyKey: 'order-1019/try-1',
+  customer: { firstName: 'Noura', email: 'noura@example.com' },
+};
+const tapAccepts = { json: { id: 'chg_1', status: 'INITIATED', amount: 150, currency: 'SAR', transaction: { url: 'https://pay.example/chg_1' }, reference: { order: 'order-1019' } } };
+
+const shop = (fetch) => new Payments({
+  providers: { moyasar: { credentials: { secretKey: 'sk_test_example' } }, tap: { credentials: { secretKey: 'sk_test_example' } } },
+  fetch, maxRetries: 0,
+});
+const hosts = (fetch) => fetch.calls.map(({ url }) => new URL(url).host);
+
+test('moves on when the first provider was never reached', async () => {
+  const fetch = fakeFetch({ error: 'refused' }, tapAccepts);
+  const payment = await shop(fetch).create(request);
+  assert.equal(payment.provider, 'tap');
+  assert.deepEqual(hosts(fetch), ['api.moyasar.com', 'api.tap.company']);
+});
+
+test('stops when the answer was lost', async () => {
+  const fetch = fakeFetch({ error: 'timeout' }, tapAccepts);
+  await assert.rejects(shop(fetch).create(request), { code: 'ambiguous_outcome', outcome: 'unknown' });
+  assert.deepEqual(hosts(fetch), ['api.moyasar.com']); // Tap was never asked
+});
+```
+
+شغّله بالأمر `node --test failover.test.mjs`. ينجح الاختباران.
+
+## 2. ما الذي يثبته الاختباران فعلًا
+
+**يبدأ الاختبار الأول** بـ `{ error: 'refused' }`، أي أن الاتصال رُفض، فلا يمكن أن يكون أي طلب قد وصل. تنتهي العملية عند <bdi>Tap</bdi>، وتبيّن `hosts` طلبًا واحدًا إلى كل مزوّد.
+
+**يبدأ الاختبار الثاني** بـ `{ error: 'timeout' }`، أي أن الطلب خرج ولم يرجع شيء. جواب <bdi>Tap</bdi> معدّ وكان سينجح، والاختبار ينجح لأن أحدًا لم يطلبه. افحص الطلبات المسجلة أيضًا، ولا تكتفِ بالخطأ. وجود الخطأ وحده لا يثبت أن طلبًا ثانيًا لم يُرسل.
+
+يُبقي `maxRetries: 0` عدّ الطلبات بسيطًا. القيمة الافتراضية في متجرك محاولتان إضافيتان، ولا تحدثان إلا حيث لا يمكن أن يؤدي التكرار إلى خصم ثانٍ.
+
+## 3. استخدم طلبك أنت
+
+انسخ إلى الاختبار الطلب الذي يرسله متجرك فعلًا. إذا كان المزوّد الثاني يحتاج إلى حقل لا ترسله، فشل الاختبار الأول بخطأ من المزوّد الأول بدل أن ينتقل إلى الثاني. هذا اكتشاف مفيد، وليس عيبًا في الاختبار. ويبيّن دليل [أضف مزوّدًا ثانيًا](/guides/second-provider) كيف تعرف الحقول الناقصة.
+
+ثم أضف الحالات الأخرى التي تهمك:
+
+| الجواب المعدّ | ما يجب أن يحدث |
+| --- | --- |
+| `{ error: 'refused' }` | يُستخدم المزوّد الثاني |
+| `{ status: 429 }` | يُستخدم المزوّد الثاني |
+| `{ error: 'timeout' }` و`{ error: 'reset' }` | `ambiguous_outcome`، وسُئل مزوّد واحد |
+| `{ status: 503 }` | الشيء نفسه. قد تأتي صفحة الخطأ بعد أن تمت العملية |
+| `{ text: '<html>' }` | الشيء نفسه. لا يستطيع أحد قراءة هذا الجواب |
+| `{ status: 401 }` | `authentication_error`، وسُئل مزوّد واحد |
+
+<Note>
+يفاجئ السطر الرابع كثيرين. يبدو <bdi>HTTP 503</bdi> كأن المزوّد متوقف، لكن قد يرسله وسيط أمام المزوّد بعد أن مرّر الطلب. لا تخمّن الحزمة في ذلك.
+</Note>
+
+## 4. توقفت الحزمة، فهل يتوقف الكود عندك؟
+
+تتوقف الحزمة بعد الجواب الضائع، ثم يأتي دور الكود الذي كتبته. `catch` تحاول من جديد، أو طابور مهام يعيد كل ما فشل، أو زر دفع عاد يعمل: أي واحد منها يحوّل توقفًا آمنًا إلى خصم مزدوج.
+
+شغّل كود الطلبات عندك مع مزوّد يضيع جوابه. يفعل المزوّد `mock` ذلك مع أي مبلغ ينتهي بالرقم `92`. ثم تأكد من أربع نقاط:
+
+1. الطلب في حالة تمنع عملية جديدة.
+2. يقرأ العميل أن عملية الدفع قيد التحقق، لا أنها فشلت.
+3. لا يعيد طابور المهام تشغيل المهمة بمفتاح جديد.
+4. وصل الخبر إلى شخص.
+
+## 5. راقب قاطع الدائرة
+
+بعد خمس مرات متتالية من الفشل التقني يُتخطى المزوّد الأول 30 ثانية، وتذهب العمليات إلى الثاني مباشرة. وكل محاولة تُحسب. لاختبار القاطع أنشئ الكائن مع `now`، ودعه يفشل، ثم حرّك الساعة:
+
+```js
+let clock = 0;
+const payments = new Payments({ ...options, now: () => clock });
+// Five failed tries later, payments.route(request) no longer lists the provider.
+clock += 30_000; // the provider is tried again
+```
+
+استخدم كائنًا جديدًا في كل اختبار. حالة القاطع ومفاتيح منع التكرار تخص الكائن، والاختبارات التي تتشاركه يتوقف نجاحها على ترتيب تشغيلها.
+
+## 6. اقطع الاتصال في بيئة الاختبار
+
+لا تتيح معظم بيئات الاختبار إضاعة جواب عند الطلب. لكنك تستطيع أن ترى النصف الأول: استخدم مفتاحًا صحيحًا للمزوّد الأول، واجعل الاتصال بعنوانه يُرفض على جهاز الاختبار (وجّه اسمه إلى `127.0.0.1` في ملف <bdi>hosts</bdi> حيث لا يستمع شيء على المنفذ 443)، ثم أنشئ عملية. يجب أن تذهب إلى الثاني. ولا تستخدم قاعدة جدار ناري تُسقط الاتصال بصمت، لأن ذلك يشبه جوابًا ضائعًا، فتتوقف الحزمة ولا تنتقل. لا تجرّب هذا في الإنتاج.
+
+أما ما تفعله بطلب نتيجته مجهولة، فتشرحه صفحة [منع الخصم مرتين](/docs/unknown-outcomes).

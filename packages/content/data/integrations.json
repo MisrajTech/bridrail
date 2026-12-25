@@ -1,0 +1,1386 @@
+[
+  {
+    "id": "woocommerce",
+    "name": "WooCommerce",
+    "kind": "commerce",
+    "status": "Experimental",
+    "way": {
+      "en": "A WordPress plugin: Bridrail appears as a way to pay, and talks to your gateway from the server.",
+      "ar": "إضافة ووردبريس: يظهر <bdi dir=\"ltr\">Bridrail</bdi> بين طرق الدفع، ويتصل ببوابتك من الخادم."
+    },
+    "does": [
+      {
+        "en": "Works in the classic checkout and in the block checkout",
+        "ar": "يعمل في صفحة الدفع التقليدية وفي صفحة <bdi dir=\"ltr\">Blocks</bdi>"
+      },
+      {
+        "en": "Marks the order as paid once, after asking the provider",
+        "ar": "يعلّم الطلب مدفوعًا مرة واحدة، بعد أن يسأل المزوّد"
+      },
+      {
+        "en": "Full and partial refunds, each with its own record",
+        "ar": "استرداد كلي أو جزئي، ولكل عملية سجلّها"
+      },
+      {
+        "en": "Stops when an answer is lost, so nobody pays twice",
+        "ar": "يتوقف حين يضيع الجواب، فلا يدفع أحد مرتين"
+      },
+      {
+        "en": "Works with High-Performance Order Storage on or off",
+        "ar": "يعمل مع نظام تخزين الطلبات <bdi dir=\"ltr\">HPOS</bdi> ومن دونه"
+      }
+    ],
+    "needs": [
+      {
+        "en": "WordPress 6.5 or later, WooCommerce 9 or later, PHP 8.2 with MySQL or MariaDB",
+        "ar": "<bdi dir=\"ltr\">WordPress</bdi> 6.5 أو أحدث، و<bdi dir=\"ltr\">WooCommerce</bdi> 9 أو أحدث، و<bdi dir=\"ltr\">PHP</bdi> 8.2 مع <bdi dir=\"ltr\">MySQL</bdi> أو <bdi dir=\"ltr\">MariaDB</bdi>"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "integrations/woocommerce",
+    "code": {
+      "language": "php",
+      "text": "define( 'BRIDRAIL_URL', 'http://127.0.0.1:8080' );\ndefine( 'BRIDRAIL_KEY', '…' );\ndefine( 'BRIDRAIL_WEBHOOK_SECRET', '…' );"
+    },
+    "docs": "https://developer.woocommerce.com/",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Tested with WordPress 7.2 and WooCommerce 11.4.0. Subscriptions and saved cards are not included.",
+      "ar": "جُرّبت مع <bdi dir=\"ltr\">WordPress</bdi> 7.2 و<bdi dir=\"ltr\">WooCommerce</bdi> 11.4.0. ولا تشمل الاشتراكات ولا البطاقات المحفوظة."
+    }
+  },
+  {
+    "id": "opencart",
+    "name": "OpenCart",
+    "kind": "commerce",
+    "status": "Experimental",
+    "way": {
+      "en": "An extension you upload in the OpenCart admin. It adds a way to pay and a payment tab on every order.",
+      "ar": "إضافة ترفعها من لوحة <bdi dir=\"ltr\">OpenCart</bdi>، فتظهر طريقة دفع جديدة وتبويب للدفع في كل طلب."
+    },
+    "does": [
+      {
+        "en": "Marks the order as paid once, after asking the provider",
+        "ar": "يعلّم الطلب مدفوعًا مرة واحدة، بعد أن يسأل المزوّد"
+      },
+      {
+        "en": "Moves the status, the stock and the history in one database transaction",
+        "ar": "يغيّر الحالة والمخزون وسجلّ الطلب في خطوة واحدة في قاعدة البيانات"
+      },
+      {
+        "en": "Full and partial refunds, each with its own record",
+        "ar": "استرداد كلي أو جزئي، ولكل عملية سجلّها"
+      },
+      {
+        "en": "Stops when an answer is lost, so nobody pays twice",
+        "ar": "يتوقف حين يضيع الجواب، فلا يدفع أحد مرتين"
+      },
+      {
+        "en": "Shop and admin in Arabic and English",
+        "ar": "المتجر ولوحة التحكم بالعربية والإنجليزية"
+      }
+    ],
+    "needs": [
+      {
+        "en": "OpenCart 4.1 with MySQL or MariaDB, PHP 8.2",
+        "ar": "<bdi dir=\"ltr\">OpenCart</bdi> 4.1 مع <bdi dir=\"ltr\">MySQL</bdi> أو <bdi dir=\"ltr\">MariaDB</bdi>، و<bdi dir=\"ltr\">PHP</bdi> 8.2"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "integrations/opencart",
+    "code": {
+      "language": "sh",
+      "text": "sh integrations/opencart/build.sh bridrail.ocmod.zip"
+    },
+    "docs": "https://docs.opencart.com/developer-guide/extensions",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Tested with OpenCart 4.1.0.4. OpenCart 3 has another structure and is not supported.",
+      "ar": "جُرّبت مع <bdi dir=\"ltr\">OpenCart</bdi> 4.1.0.4. أما <bdi dir=\"ltr\">OpenCart</bdi> 3 فبنيته مختلفة، ولا تدعمه الإضافة."
+    }
+  },
+  {
+    "id": "medusa",
+    "name": "Medusa",
+    "kind": "commerce",
+    "status": "Experimental",
+    "way": {
+      "en": "A payment provider for Medusa v2. The SDK runs inside your Medusa server, so no gateway is needed.",
+      "ar": "مزوّد دفع لـ <bdi dir=\"ltr\">Medusa</bdi> الإصدار الثاني. تعمل الحزمة داخل خادم <bdi dir=\"ltr\">Medusa</bdi> نفسه، فلا تحتاج إلى بوابة."
+    },
+    "does": [
+      {
+        "en": "Payment sessions, capture, cancel and refund through Medusa's own payment module",
+        "ar": "جلسات الدفع والتحصيل والإلغاء والاسترداد عبر وحدة الدفع في <bdi dir=\"ltr\">Medusa</bdi>"
+      },
+      {
+        "en": "Webhooks checked on the raw bytes",
+        "ar": "يتحقق من إشعارات <bdi dir=\"ltr\">webhook</bdi> على نصّها الأصلي كما وصل"
+      },
+      {
+        "en": "Stops when an answer is lost, so nobody pays twice",
+        "ar": "يتوقف حين يضيع الجواب، فلا يدفع أحد مرتين"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Medusa 2, Node.js 22",
+        "ar": "<bdi dir=\"ltr\">Medusa</bdi> 2 و<bdi dir=\"ltr\">Node.js</bdi> 22"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "integrations/medusa",
+    "code": {
+      "language": "ts",
+      "text": "{ resolve: '@medusajs/medusa/payment', options: { providers: [\n  { resolve: 'medusa-payment-bridrail', id: 'bridrail', options: { returnUrl: 'https://shop.example/checkout/return' } },\n] } }"
+    },
+    "docs": "https://docs.medusajs.com/resources/references/payment/provider",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "magento",
+    "name": "Adobe Commerce, Magento",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "Not built yet. Until then, a module of your own can call the gateway with our PHP client.",
+      "ar": "لم تُبنَ بعد. وحتى ذلك الحين تستطيع وحدة من عندك أن تستدعي البوابة بعميل <bdi dir=\"ltr\">PHP</bdi> الجاهز."
+    },
+    "does": [
+      {
+        "en": "The PHP client and the shared money rules are ready to use in a module",
+        "ar": "عميل <bdi dir=\"ltr\">PHP</bdi> وقواعد المال المشتركة جاهزة للاستخدام داخل وحدتك"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A developer who knows Magento's payment gateway API",
+        "ar": "مطوّر يعرف واجهة بوابات الدفع في <bdi dir=\"ltr\">Magento</bdi>"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://developer.adobe.com/commerce/php/development/payments-integrations/payment-gateway",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "prestashop",
+    "name": "PrestaShop",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "Not built yet. Until then, a module of your own can call the gateway with our PHP client.",
+      "ar": "لم تُبنَ بعد. وحتى ذلك الحين تستطيع وحدة من عندك أن تستدعي البوابة بعميل <bdi dir=\"ltr\">PHP</bdi> الجاهز."
+    },
+    "does": [
+      {
+        "en": "The PHP client and the shared money rules are ready to use in a module",
+        "ar": "عميل <bdi dir=\"ltr\">PHP</bdi> وقواعد المال المشتركة جاهزة للاستخدام داخل وحدتك"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A developer who knows PrestaShop modules",
+        "ar": "مطوّر يعرف وحدات <bdi dir=\"ltr\">PrestaShop</bdi>"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://devdocs.prestashop-project.org/9/modules/payment/",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "shopify",
+    "name": "Shopify",
+    "kind": "commerce",
+    "status": "Recipe",
+    "way": {
+      "en": "A manual payment method sends the customer to your own payment page, and your server marks the order as paid.",
+      "ar": "طريقة دفع يدوية توجّه العميل إلى صفحة الدفع الخاصة بك، ثم يعلّم خادمك الطلب مدفوعًا."
+    },
+    "does": [
+      {
+        "en": "Reads what is owed from Shopify, not from the address of the page",
+        "ar": "يقرأ المبلغ المستحق من <bdi dir=\"ltr\">Shopify</bdi>، لا من عنوان الصفحة"
+      },
+      {
+        "en": "Marks the order as paid after your provider confirms the same amount",
+        "ar": "يعلّم الطلب مدفوعًا بعد أن يؤكد مزوّدك المبلغ نفسه"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A custom app of your store with the write_orders scope",
+        "ar": "تطبيق خاص بمتجرك بصلاحية <bdi dir=\"ltr\">write_orders</bdi>"
+      },
+      {
+        "en": "A payment page of your own that takes the order from Shopify",
+        "ar": "صفحة دفع خاصة بك تأخذ الطلب من <bdi dir=\"ltr\">Shopify</bdi>"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "integrations/generic/hosted",
+    "code": {
+      "language": "js",
+      "text": "const PAID = `mutation Paid($input: OrderMarkAsPaidInput!) { orderMarkAsPaid(input: $input) { order { id displayFinancialStatus } userErrors { field message } } }`;"
+    },
+    "docs": "https://shopify.dev/docs/apps/build/payments/payments-extension-review",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "To stand inside Shopify's own checkout, a payment provider must be invited as a Payments Partner. Shopify says that applications are paused until 1 March 2027.",
+      "ar": "للظهور داخل صفحة الدفع في <bdi dir=\"ltr\">Shopify</bdi> نفسها يجب أن يُدعى مزوّد الدفع إلى برنامج شركاء الدفع. وتقول <bdi dir=\"ltr\">Shopify</bdi> إن التقديم متوقف حتى 1 مارس 2027."
+    }
+  },
+  {
+    "id": "salla",
+    "name": "Salla",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "Salla's public documentation shows no way for an outside app to add a payment method to its checkout.",
+      "ar": "لا يذكر توثيق سلة المنشور طريقة يضيف بها تطبيق خارجي وسيلة دفع إلى صفحة الدفع."
+    },
+    "does": [
+      {
+        "en": "Salla's API can list the payment methods a store has, and can change the status of an order",
+        "ar": "تعرض واجهة سلة البرمجية وسائل الدفع في المتجر، وتستطيع تغيير حالة الطلب"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Salla has to open its checkout to payment partners, or accept Bridrail as one",
+        "ar": "أن تفتح سلة صفحة الدفع لشركاء جدد، أو تقبل <bdi dir=\"ltr\">Bridrail</bdi> شريكًا"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://docs.salla.dev/payments/available-methods",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Use the payment methods that Salla itself offers. Changing an order's status by hand is not the same as a payment.",
+      "ar": "استخدم وسائل الدفع التي تقدّمها سلة نفسها. فتغيير حالة الطلب ليس دفعة مسجّلة."
+    }
+  },
+  {
+    "id": "zid",
+    "name": "Zid",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "Zid describes an interface for payment companies. The payment company has to agree it with Zid.",
+      "ar": "تصف زد واجهة مخصّصة لشركات الدفع، ويحتاج استخدامها إلى اتفاق بين شركة الدفع وزد."
+    },
+    "does": [
+      {
+        "en": "Zid's order API shows how an order was paid, for example mada or a payment link",
+        "ar": "تُظهر واجهة الطلبات في زد كيف دُفع الطلب، مثل مدى أو رابط دفع"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A payment company that Zid accepts as a partner",
+        "ar": "شركة دفع تقبلها زد شريكًا لها"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://docs.zid.sa/overview-2536861m0",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "A merchant cannot connect a gateway alone. Several providers that Bridrail supports are already on Zid's own list.",
+      "ar": "لا يستطيع التاجر وحده ربط بوابة دفع. وعدد من المزوّدين الذين يدعمهم <bdi dir=\"ltr\">Bridrail</bdi> موجود أصلًا في قائمة زد."
+    }
+  },
+  {
+    "id": "wix",
+    "name": "Wix",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "For your own site, Wix lets you write a payment provider plugin that calls your gateway.",
+      "ar": "تتيح <bdi dir=\"ltr\">Wix</bdi> لموقعك أن تكتب فيه إضافة مزوّد دفع تستدعي بوابتك."
+    },
+    "does": [
+      {
+        "en": "Redirects the customer to your provider's page and tells Wix the result",
+        "ar": "توجّه العميل إلى صفحة مزوّدك وتخبر <bdi dir=\"ltr\">Wix</bdi> بالنتيجة"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A Wix site with developer mode",
+        "ar": "موقع <bdi dir=\"ltr\">Wix</bdi> مع تفعيل وضع المطوّر"
+      },
+      {
+        "en": "A gateway with a public address and a limited key",
+        "ar": "بوابة بعنوان عام ومفتاح محدود الصلاحيات"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://dev.wix.com/docs/develop-websites/articles/code-tutorials/wix-pay/tutorial-payment-provider-service-plugin",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "To be offered to every Wix site, a payment company signs an agreement with Wix.",
+      "ar": "ولكي تظهر لكل مواقع <bdi dir=\"ltr\">Wix</bdi> توقّع شركة الدفع اتفاقًا معها."
+    }
+  },
+  {
+    "id": "bigcommerce",
+    "name": "BigCommerce",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "BigCommerce offers a fixed list of gateways, and Checkout.com on it names Saudi Arabia, the UAE, Egypt and Kuwait.",
+      "ar": "تقدّم <bdi dir=\"ltr\">BigCommerce</bdi> قائمة ثابتة من بوابات الدفع، ومنها <bdi dir=\"ltr\">Checkout.com</bdi> التي تذكر السعودية والإمارات ومصر والكويت."
+    },
+    "does": [
+      {
+        "en": "Nothing yet: we have found no way in for an outside gateway",
+        "ar": "لا شيء حتى الآن: لم نجد مدخلًا لبوابة خارجية"
+      }
+    ],
+    "needs": [
+      {
+        "en": "BigCommerce has to add a gateway. Its documentation shows no way for a merchant to do it",
+        "ar": "أن تضيف <bdi dir=\"ltr\">BigCommerce</bdi> البوابة بنفسها، فتوثيقها لا يذكر طريقة يفعل بها التاجر ذلك"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://support.bigcommerce.com/articles/en_US/Knowledge/Available-Payment-Gateways",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "squarespace",
+    "name": "Squarespace",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "Squarespace names Stripe, PayPal and its own payments, and no way to connect another provider.",
+      "ar": "تذكر <bdi dir=\"ltr\">Squarespace</bdi> خدمات <bdi dir=\"ltr\">Stripe</bdi> و<bdi dir=\"ltr\">PayPal</bdi> وخدمتها الخاصة، ولا تذكر طريقة لربط مزوّد آخر."
+    },
+    "does": [
+      {
+        "en": "You can link from a page to a payment page of your own",
+        "ar": "يمكنك وضع رابط في صفحتك إلى صفحة دفع خاصة بك"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Squarespace has to open its checkout to other providers",
+        "ar": "أن تفتح <bdi dir=\"ltr\">Squarespace</bdi> صفحة الدفع لمزوّدين آخرين"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://support.squarespace.com/hc/en-us/articles/205811248-Supported-countries-and-currencies-for-Squarespace-Commerce",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "expandcart",
+    "name": "ExpandCart",
+    "kind": "commerce",
+    "status": "Planned",
+    "way": {
+      "en": "ExpandCart's merchants switch on providers from a list. We found no public interface for adding one.",
+      "ar": "يفعّل التاجر في <bdi dir=\"ltr\">ExpandCart</bdi> مزوّد الدفع من قائمة جاهزة. ولم نجد واجهة منشورة لإضافة مزوّد جديد."
+    },
+    "does": [
+      {
+        "en": "Paymob, which Bridrail supports, documents how a merchant switches it on there",
+        "ar": "تشرح <bdi dir=\"ltr\">Paymob</bdi>، وهي من المزوّدين المدعومين هنا، كيف يفعّلها التاجر هناك"
+      }
+    ],
+    "needs": [
+      {
+        "en": "ExpandCart has to add the provider to its list",
+        "ar": "أن تضيف <bdi dir=\"ltr\">ExpandCart</bdi> المزوّد إلى قائمتها"
+      }
+    ],
+    "folder": null,
+    "code": null,
+    "docs": "https://weaccept.readme.io/docs/expandcart",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "odoo",
+    "name": "Odoo",
+    "kind": "erp",
+    "status": "Experimental",
+    "way": {
+      "en": "A payment provider module: customers pay invoices, orders and payment links in Odoo through your gateway.",
+      "ar": "وحدة مزوّد دفع: يدفع عملاؤك الفواتير والطلبات وروابط الدفع في أودو عبر بوابتك."
+    },
+    "does": [
+      {
+        "en": "Payments, manual capture, and full or partial refunds as Odoo's own transactions",
+        "ar": "الدفع والتحصيل اليدوي والاسترداد الكلي أو الجزئي بمعاملات أودو نفسها"
+      },
+      {
+        "en": "Marks the order as paid once, after asking the provider",
+        "ar": "يعلّم الطلب مدفوعًا مرة واحدة، بعد أن يسأل المزوّد"
+      },
+      {
+        "en": "Stops when an answer is lost, so nobody pays twice",
+        "ar": "يتوقف حين يضيع الجواب، فلا يدفع أحد مرتين"
+      },
+      {
+        "en": "Adopts refunds that somebody made in the provider's dashboard",
+        "ar": "يسجّل الاسترداد الذي نُفّذ من لوحة المزوّد"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Odoo 20.0",
+        "ar": "<bdi dir=\"ltr\">Odoo</bdi> 20.0"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "integrations/odoo",
+    "code": {
+      "language": "sh",
+      "text": "./odoo-bin -d your-database --addons-path addons,/path/to/integrations/odoo -i payment_bridrail"
+    },
+    "docs": "https://www.odoo.com/documentation/20.0/developer/reference/standard_modules/payment/payment_transaction.html",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "For Odoo 20 only: its payment engine differs from Odoo 19's.",
+      "ar": "لإصدار <bdi dir=\"ltr\">Odoo</bdi> 20 فقط، فمحرّك الدفع فيه يختلف عن <bdi dir=\"ltr\">Odoo</bdi> 19."
+    }
+  },
+  {
+    "id": "erpnext",
+    "name": "ERPNext",
+    "kind": "erp",
+    "status": "Experimental",
+    "way": {
+      "en": "A Frappe app: a Payment Request leads to your own payment page, and a paid one becomes a Payment Entry.",
+      "ar": "تطبيق <bdi dir=\"ltr\">Frappe</bdi>: يقود طلب الدفع إلى صفحة الدفع الخاصة بك، وحين يُدفع يُنشأ سند قبض."
+    },
+    "does": [
+      {
+        "en": "Books the Payment Entry in the same step that marks the request as paid",
+        "ar": "يسجّل سند القبض في الخطوة نفسها التي يصبح فيها الطلب مدفوعًا"
+      },
+      {
+        "en": "Drafts the journal entry of a refund for your accountant",
+        "ar": "يجهّز مسودة قيد الاسترداد لمحاسبك"
+      },
+      {
+        "en": "A report that compares your records, the provider and the books",
+        "ar": "تقرير يقارن سجلاتك بما عند المزوّد وبما في الدفاتر"
+      },
+      {
+        "en": "Stops when an answer is lost, so nobody pays twice",
+        "ar": "يتوقف حين يضيع الجواب، فلا يدفع أحد مرتين"
+      }
+    ],
+    "needs": [
+      {
+        "en": "ERPNext 15 with the Payments app",
+        "ar": "<bdi dir=\"ltr\">ERPNext</bdi> 15 مع تطبيق <bdi dir=\"ltr\">Payments</bdi>"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "integrations/erpnext",
+    "code": {
+      "language": "sh",
+      "text": "bench get-app /path/to/integrations/erpnext\nbench --site your-site install-app bridrail_payments"
+    },
+    "docs": "https://docs.frappe.io/erpnext/payment-request",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "sap",
+    "name": "SAP S/4HANA",
+    "kind": "erp",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay sends each journal entry as JSON to your integration platform, which posts it to SAP.",
+      "ar": "يرسل الوسيط كل قيد بصيغة <bdi dir=\"ltr\">JSON</bdi> إلى منصة التكامل لديك، وهي ترحّله إلى <bdi dir=\"ltr\">SAP</bdi>."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Writes the same entries as CSV, for import by hand",
+        "ar": "يكتب القيود نفسها بصيغة <bdi dir=\"ltr\">CSV</bdi> لاستيرادها يدويًا"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "A small middleware, or your integration platform, that turns the JSON entry into their format",
+        "ar": "برنامج وسيط صغير أو منصة التكامل لديك، يحوّل القيد من <bdi dir=\"ltr\">JSON</bdi> إلى صيغتهم"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "{ \"type\": \"json\", \"url\": \"https://middleware.example/journal\", \"token\": \"$ERP_TOKEN\" }"
+    },
+    "docs": "https://community.sap.com/t5/enterprise-resource-planning-blog-posts-by-sap/user-guide-for-journal-entry-post-api-on-s-4-hana-cloud/ba-p/13424193",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Fees and payouts come from the provider's statement, because no webhook reports them.",
+      "ar": "تؤخذ الرسوم والتحويلات البنكية من كشف المزوّد، لأن الإشعارات لا تذكرها."
+    }
+  },
+  {
+    "id": "netsuite",
+    "name": "Oracle NetSuite",
+    "kind": "erp",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay sends each journal entry as JSON to a script or middleware of yours, which creates a journalentry record.",
+      "ar": "يرسل الوسيط كل قيد بصيغة <bdi dir=\"ltr\">JSON</bdi> إلى برنامج من عندك، ينشئ سجلّ <bdi dir=\"ltr\">journalentry</bdi> في <bdi dir=\"ltr\">NetSuite</bdi>."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Writes the same entries as CSV, for import by hand",
+        "ar": "يكتب القيود نفسها بصيغة <bdi dir=\"ltr\">CSV</bdi> لاستيرادها يدويًا"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "A small middleware, or your integration platform, that turns the JSON entry into their format",
+        "ar": "برنامج وسيط صغير أو منصة التكامل لديك، يحوّل القيد من <bdi dir=\"ltr\">JSON</bdi> إلى صيغتهم"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "{ \"type\": \"json\", \"url\": \"https://middleware.example/journal\", \"token\": \"$ERP_TOKEN\" }"
+    },
+    "docs": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_159886587653.html",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "NetSuite's documentation says that tax fields of a journal entry are not supported over REST.",
+      "ar": "يذكر توثيق <bdi dir=\"ltr\">NetSuite</bdi> أن حقول الضريبة في القيد غير مدعومة عبر <bdi dir=\"ltr\">REST</bdi>."
+    }
+  },
+  {
+    "id": "dynamics-365",
+    "name": "Microsoft Dynamics 365 Business Central",
+    "kind": "erp",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay sends each journal entry as JSON to a flow of yours, which writes the lines into a general journal.",
+      "ar": "يرسل الوسيط كل قيد بصيغة <bdi dir=\"ltr\">JSON</bdi> إلى مسار عمل من عندك، يكتب أسطره في دفتر اليومية."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Writes the same entries as CSV, for import by hand",
+        "ar": "يكتب القيود نفسها بصيغة <bdi dir=\"ltr\">CSV</bdi> لاستيرادها يدويًا"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "A small middleware, or your integration platform, that turns the JSON entry into their format",
+        "ar": "برنامج وسيط صغير أو منصة التكامل لديك، يحوّل القيد من <bdi dir=\"ltr\">JSON</bdi> إلى صيغتهم"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "{ \"type\": \"json\", \"url\": \"https://middleware.example/journal\", \"token\": \"$ERP_TOKEN\" }"
+    },
+    "docs": "https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/api-reference/v2.0/api/dynamics_journalline_create",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Fees and payouts come from the provider's statement, because no webhook reports them.",
+      "ar": "تؤخذ الرسوم والتحويلات البنكية من كشف المزوّد، لأن الإشعارات لا تذكرها."
+    }
+  },
+  {
+    "id": "zoho-books",
+    "name": "Zoho Books",
+    "kind": "accounting",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay creates a draft journal in Zoho Books for every payment and refund.",
+      "ar": "ينشئ الوسيط مسودة قيد في <bdi dir=\"ltr\">Zoho Books</bdi> لكل دفعة واسترداد."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Entries arrive as drafts, for your accountant to approve",
+        "ar": "تصل القيود مسودات ليعتمدها محاسبك"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "API access to your Zoho Books company",
+        "ar": "صلاحية الوصول البرمجي إلى شركتك في <bdi dir=\"ltr\">Zoho Books</bdi>"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "js",
+      "text": "body: { journal_date: entry.date, reference_number: entry.id, notes: entry.memo, status: 'draft',"
+    },
+    "docs": "https://www.zoho.com/books/api/v3/journals/",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Zoho documents no key against repeats. After a lost answer the relay stops, and a person looks before it goes on.",
+      "ar": "لا يذكر توثيق <bdi dir=\"ltr\">Zoho</bdi> مفتاحًا لمنع التكرار. فإذا ضاع جواب توقف الوسيط حتى يراجعه شخص."
+    }
+  },
+  {
+    "id": "xero",
+    "name": "Xero",
+    "kind": "accounting",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay creates a draft manual journal in Xero for every payment and refund.",
+      "ar": "ينشئ الوسيط مسودة قيد يدوي في <bdi dir=\"ltr\">Xero</bdi> لكل دفعة واسترداد."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Entries arrive as drafts, for your accountant to approve",
+        "ar": "تصل القيود مسودات ليعتمدها محاسبك"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "API access to your Xero company",
+        "ar": "صلاحية الوصول البرمجي إلى شركتك في <bdi dir=\"ltr\">Xero</bdi>"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "js",
+      "text": "body: { ManualJournals: [{ Narration: `${entry.memo} [${entry.id}]`, Date: entry.date, Status: 'DRAFT',"
+    },
+    "docs": "https://developer.xero.com/documentation/api/accounting/manualjournals",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Fees and payouts come from the provider's statement, because no webhook reports them.",
+      "ar": "تؤخذ الرسوم والتحويلات البنكية من كشف المزوّد، لأن الإشعارات لا تذكرها."
+    }
+  },
+  {
+    "id": "quickbooks",
+    "name": "QuickBooks Online",
+    "kind": "accounting",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay creates a journal entry in QuickBooks Online for every payment and refund.",
+      "ar": "ينشئ الوسيط قيد يومية في <bdi dir=\"ltr\">QuickBooks Online</bdi> لكل دفعة واسترداد."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Sends the same request id again after a lost answer, so one entry is made",
+        "ar": "يعيد رقم الطلب نفسه إذا ضاع الجواب، فيُنشأ قيد واحد"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "API access to your QuickBooks Online company",
+        "ar": "صلاحية الوصول البرمجي إلى شركتك في <bdi dir=\"ltr\">QuickBooks Online</bdi>"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "js",
+      "text": "url: `${base}/v3/company/${encodeURIComponent(company)}/journalentry?requestid=${key}`, headers: headers(token),"
+    },
+    "docs": "https://developer.intuit.com/app/developer/qbo/docs/learn/rest-api-features",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Fees and payouts come from the provider's statement, because no webhook reports them.",
+      "ar": "تؤخذ الرسوم والتحويلات البنكية من كشف المزوّد، لأن الإشعارات لا تذكرها."
+    }
+  },
+  {
+    "id": "wafeq",
+    "name": "Wafeq",
+    "kind": "accounting",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay sends each entry as JSON to a script of yours, which creates a manual journal in Wafeq.",
+      "ar": "يرسل الوسيط كل قيد بصيغة <bdi dir=\"ltr\">JSON</bdi> إلى برنامج من عندك، ينشئ قيدًا يدويًا في وافِق."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Writes the same entries as CSV, for import by hand",
+        "ar": "يكتب القيود نفسها بصيغة <bdi dir=\"ltr\">CSV</bdi> لاستيرادها يدويًا"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      },
+      {
+        "en": "A small middleware, or your integration platform, that turns the JSON entry into their format",
+        "ar": "برنامج وسيط صغير أو منصة التكامل لديك، يحوّل القيد من <bdi dir=\"ltr\">JSON</bdi> إلى صيغتهم"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "{ \"type\": \"json\", \"url\": \"https://middleware.example/journal\", \"token\": \"$ERP_TOKEN\" }"
+    },
+    "docs": "https://docs.wafeq.com/accounting/reference/manual_journals_create",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Wafeq accepts a key against repeats in the header X-Wafeq-Idempotency-Key. It has to be a UUID: make it from the id of the entry.",
+      "ar": "تقبل وافِق مفتاحًا لمنع التكرار في الترويسة <bdi dir=\"ltr\">X-Wafeq-Idempotency-Key</bdi>. ويجب أن يكون <bdi dir=\"ltr\">UUID</bdi>، فاشتقّه من معرّف القيد."
+    }
+  },
+  {
+    "id": "qoyod",
+    "name": "Qoyod",
+    "kind": "accounting",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay writes the entries as CSV or JSON. Your accountant or a script of yours enters them in Qoyod.",
+      "ar": "يكتب الوسيط القيود بصيغة <bdi dir=\"ltr\">CSV</bdi> أو <bdi dir=\"ltr\">JSON</bdi>، ويدخلها محاسبك أو برنامج من عندك في قيود."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Writes the same entries as CSV, for import by hand",
+        "ar": "يكتب القيود نفسها بصيغة <bdi dir=\"ltr\">CSV</bdi> لاستيرادها يدويًا"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "\"csv\": \"journal.csv\""
+    },
+    "docs": "https://www.qoyod.com/en/api-integrations/",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Qoyod has an API. We have not confirmed that it takes journal entries, so check that with them first.",
+      "ar": "لدى قيود واجهة برمجية، لكننا لم نتأكد من أنها تقبل قيود اليومية، فاسألهم أولًا."
+    }
+  },
+  {
+    "id": "daftra",
+    "name": "Daftra",
+    "kind": "accounting",
+    "status": "Recipe",
+    "way": {
+      "en": "The relay writes the entries as CSV or JSON. Your accountant or a script of yours enters them in Daftra.",
+      "ar": "يكتب الوسيط القيود بصيغة <bdi dir=\"ltr\">CSV</bdi> أو <bdi dir=\"ltr\">JSON</bdi>، ويدخلها محاسبك أو برنامج من عندك في دفترة."
+    },
+    "does": [
+      {
+        "en": "Receives the gateway's webhooks, checks them, and asks the gateway what is true",
+        "ar": "يستقبل إشعارات البوابة ويتحقق منها، ثم يسأل البوابة عن الحقيقة"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      },
+      {
+        "en": "Writes the same entries as CSV, for import by hand",
+        "ar": "يكتب القيود نفسها بصيغة <bdi dir=\"ltr\">CSV</bdi> لاستيرادها يدويًا"
+      }
+    ],
+    "needs": [
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      },
+      {
+        "en": "The numbers of your accounts: clearing, receivable, fees, bank",
+        "ar": "أرقام حساباتك: الوسيط لدى المزوّد، والذمم المدينة، والرسوم، والبنك"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "\"csv\": \"journal.csv\""
+    },
+    "docs": "https://www.daftra.com/en/hub/what-are-journal-entries-and-how-to-record",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "We found no public page that describes journal entries in Daftra's API, so check that with them first.",
+      "ar": "لم نجد صفحة منشورة تصف قيود اليومية في واجهة دفترة البرمجية، فاسألهم أولًا."
+    }
+  },
+  {
+    "id": "n8n",
+    "name": "n8n",
+    "kind": "automation",
+    "status": "Recipe",
+    "way": {
+      "en": "Import a workflow that checks the webhook, asks the gateway, and passes on what was really paid.",
+      "ar": "استورد مسار عمل يتحقق من الإشعار ويسأل البوابة، ثم يمرّر ما دُفع فعلًا."
+    },
+    "does": [
+      {
+        "en": "Checks the signature on the raw body, in a Code node",
+        "ar": "يتحقق من التوقيع على النص الأصلي داخل عقدة <bdi dir=\"ltr\">Code</bdi>"
+      },
+      {
+        "en": "Sends a paid order to any of n8n's apps",
+        "ar": "يرسل الطلب المدفوع إلى أي تطبيق متصل بـ <bdi dir=\"ltr\">n8n</bdi>"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Your own n8n, with the crypto module allowed in Code nodes",
+        "ar": "نسختك من <bdi dir=\"ltr\">n8n</bdi>، مع السماح بوحدة <bdi dir=\"ltr\">crypto</bdi> في عقد <bdi dir=\"ltr\">Code</bdi>"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      }
+    ],
+    "folder": "integrations/generic/n8n",
+    "code": {
+      "language": "js",
+      "text": "const expected = createHmac('sha256', $env.WEBHOOK_FORWARD_SECRET).update(`${t}.`).update(body).digest();"
+    },
+    "docs": "https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "The code of the check is tested. The whole workflow has not been run inside n8n.",
+      "ar": "كود التحقق مُختبَر، أما مسار العمل كاملًا فلم يُشغّل بعد داخل <bdi dir=\"ltr\">n8n</bdi>."
+    }
+  },
+  {
+    "id": "zapier",
+    "name": "Zapier",
+    "kind": "automation",
+    "status": "Recipe",
+    "way": {
+      "en": "Let the relay check the webhook first, and send Zapier the finished entry.",
+      "ar": "دع الوسيط يتحقق من الإشعار أولًا، ثم يرسل إلى <bdi dir=\"ltr\">Zapier</bdi> القيد جاهزًا."
+    },
+    "does": [
+      {
+        "en": "Starts a Zap for every payment and refund that was confirmed",
+        "ar": "يشغّل <bdi dir=\"ltr\">Zap</bdi> لكل دفعة أو استرداد تأكّد"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A Zapier plan with webhooks: Professional, Team or Enterprise",
+        "ar": "خطة <bdi dir=\"ltr\">Zapier</bdi> تشمل <bdi dir=\"ltr\">webhooks</bdi>: ‏<bdi dir=\"ltr\">Professional</bdi> أو <bdi dir=\"ltr\">Team</bdi> أو <bdi dir=\"ltr\">Enterprise</bdi>"
+      },
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "{ \"type\": \"json\", \"url\": \"https://middleware.example/journal\", \"token\": \"$ERP_TOKEN\" }"
+    },
+    "docs": "https://help.zapier.com/hc/en-us/articles/8496288690317",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Keep the address of the hook secret: whoever knows it can start your Zap.",
+      "ar": "احتفظ بعنوان الخطّاف سرًّا، فكل من يعرفه يستطيع تشغيل <bdi dir=\"ltr\">Zap</bdi>."
+    }
+  },
+  {
+    "id": "make",
+    "name": "Make",
+    "kind": "automation",
+    "status": "Recipe",
+    "way": {
+      "en": "Let the relay check the webhook first, and send your Make scenario the finished entry.",
+      "ar": "دع الوسيط يتحقق من الإشعار أولًا، ثم يرسل إلى السيناريو في <bdi dir=\"ltr\">Make</bdi> القيد جاهزًا."
+    },
+    "does": [
+      {
+        "en": "Starts a scenario for every payment and refund that was confirmed",
+        "ar": "يشغّل السيناريو لكل دفعة أو استرداد تأكّد"
+      },
+      {
+        "en": "Makes a balanced journal entry for each payment and refund, with an id that never changes",
+        "ar": "يكتب قيدًا متوازنًا لكل دفعة واسترداد، بمعرّف ثابت لا يتغير"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A custom webhook in Make",
+        "ar": "خطّاف مخصّص في <bdi dir=\"ltr\">Make</bdi>"
+      },
+      {
+        "en": "The relay running beside your gateway (Node.js 22, no packages to install)",
+        "ar": "الوسيط يعمل بجوار بوابتك (<bdi dir=\"ltr\">Node.js</bdi> 22، بلا حزم إضافية)"
+      }
+    ],
+    "folder": "integrations/generic",
+    "code": {
+      "language": "json",
+      "text": "{ \"type\": \"json\", \"url\": \"https://middleware.example/journal\", \"token\": \"$ERP_TOKEN\" }"
+    },
+    "docs": "https://apps.make.com/gateway",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Keep the address of the hook secret: whoever knows it can start your scenario.",
+      "ar": "احتفظ بعنوان الخطّاف سرًّا، فكل من يعرفه يستطيع تشغيل السيناريو."
+    }
+  },
+  {
+    "id": "postman",
+    "name": "Postman",
+    "kind": "automation",
+    "status": "Experimental",
+    "way": {
+      "en": "A collection made from the gateway's OpenAPI document. Import it, set the address and the key, and send.",
+      "ar": "مجموعة طلبات مأخوذة من ملف <bdi dir=\"ltr\">OpenAPI</bdi> للبوابة. استوردها واكتب العنوان والمفتاح ثم أرسل."
+    },
+    "does": [
+      {
+        "en": "Every operation of the gateway, sorted by whether it moves money",
+        "ar": "كل عمليات البوابة، مرتبة حسب ما ينقل المال وما لا ينقله"
+      },
+      {
+        "en": "Keeps the id of the payment you made for the next request",
+        "ar": "يحفظ معرّف الدفعة التي أنشأتها لاستخدامه في الطلب التالي"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A running gateway. With the mock provider no money moves",
+        "ar": "بوابة تعمل. ومع المزوّد التجريبي <bdi dir=\"ltr\">mock</bdi> لا ينتقل أي مال"
+      }
+    ],
+    "folder": "integrations/generic/postman",
+    "code": {
+      "language": "sh",
+      "text": "node integrations/generic/postman/build.mjs"
+    },
+    "docs": "https://learning.postman.com/docs/getting-started/importing-and-exporting/importing-data/",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "any-page",
+    "name": "Any website",
+    "kind": "embed",
+    "status": "Experimental",
+    "way": {
+      "en": "One script tag puts your payment page into any site, in a frame that grows with it.",
+      "ar": "وسم واحد يضع صفحة الدفع الخاصة بك داخل أي موقع، في إطار يكبر معها."
+    },
+    "does": [
+      {
+        "en": "Opens the provider's page in the whole window, never inside the frame",
+        "ar": "يفتح صفحة المزوّد في النافذة كلها، لا داخل الإطار"
+      },
+      {
+        "en": "Listens only to your own page",
+        "ar": "لا يستمع إلا إلى صفحتك أنت"
+      },
+      {
+        "en": "Tells the page around it what is happening",
+        "ar": "يخبر الصفحة المحيطة بما يحدث"
+      }
+    ],
+    "needs": [
+      {
+        "en": "A payment page of your own with the Bridrail checkout",
+        "ar": "صفحة دفع خاصة بك فيها واجهة <bdi dir=\"ltr\">Bridrail</bdi>"
+      },
+      {
+        "en": "A list of the sites that may frame it, in the frame-ancestors header",
+        "ar": "قائمة بالمواقع المسموح لها بعرضها، في الترويسة <bdi dir=\"ltr\">frame-ancestors</bdi>"
+      }
+    ],
+    "folder": "integrations/generic/embed",
+    "code": {
+      "language": "html",
+      "text": "<script src=\"https://shop.example/bridrail-embed.js\" data-order=\"4471\" data-page=\"https://shop.example/pay\" async></script>"
+    },
+    "docs": "https://developer.mozilla.org/docs/Web/HTTP/Headers/Permissions-Policy/payment",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "What the frame says proves nothing. Ship when your server says that the order is paid.",
+      "ar": "ما يقوله الإطار لا يثبت الدفع. اشحن الطلب حين يؤكد خادمك أنه مدفوع."
+    }
+  },
+  {
+    "id": "webview",
+    "name": "Mobile app, WebView",
+    "kind": "embed",
+    "status": "Recipe",
+    "way": {
+      "en": "Your payment page inside an Expo or React Native app, with the provider's page in the system browser.",
+      "ar": "صفحة الدفع داخل تطبيق <bdi dir=\"ltr\">Expo</bdi> أو <bdi dir=\"ltr\">React Native</bdi>، وصفحة المزوّد في متصفح الجهاز."
+    },
+    "does": [
+      {
+        "en": "Keeps only your own shop inside the app",
+        "ar": "لا يبقى داخل التطبيق إلا متجرك"
+      },
+      {
+        "en": "Asks your server again when the customer comes back",
+        "ar": "يسأل خادمك من جديد حين يعود العميل"
+      }
+    ],
+    "needs": [
+      {
+        "en": "react-native-webview and expo-web-browser",
+        "ar": "<bdi dir=\"ltr\">react-native-webview</bdi> و<bdi dir=\"ltr\">expo-web-browser</bdi>"
+      },
+      {
+        "en": "A link that opens your app",
+        "ar": "رابط يفتح تطبيقك"
+      }
+    ],
+    "folder": "integrations/generic/embed",
+    "code": {
+      "language": "tsx",
+      "text": "void WebBrowser.openAuthSessionAsync(url, back).finally(() => { view.current?.reload(); onReturn(); });"
+    },
+    "docs": "https://docs.expo.dev/versions/latest/sdk/webview/",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "Not yet run on a phone.",
+      "ar": "لم يُجرَّب بعد على هاتف."
+    }
+  },
+  {
+    "id": "nextjs",
+    "name": "Next.js",
+    "kind": "framework",
+    "status": "Experimental",
+    "way": {
+      "en": "The SDK runs in your route handlers, and one route serves the whole checkout.",
+      "ar": "تعمل الحزمة داخل <bdi dir=\"ltr\">route handlers</bdi> في مشروعك، ومسار واحد يخدم صفحة الدفع كلها."
+    },
+    "does": [
+      {
+        "en": "A webhook route in one line",
+        "ar": "مسار الإشعارات في سطر واحد"
+      },
+      {
+        "en": "A whole example shop",
+        "ar": "متجر كامل للتجربة"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Node.js 20.19 or later",
+        "ar": "<bdi dir=\"ltr\">Node.js</bdi> 20.19 أو أحدث"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "sdk/examples/nextjs",
+    "code": {
+      "language": "ts",
+      "text": "export const POST = webhookRoute(payments, async (event) => {"
+    },
+    "docs": "https://nextjs.org/docs/app/getting-started/route-handlers",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "nestjs",
+    "name": "NestJS",
+    "kind": "framework",
+    "status": "Experimental",
+    "way": {
+      "en": "The SDK runs in a provider of your module, and the webhook handler is mounted before the body parser.",
+      "ar": "تعمل الحزمة داخل <bdi dir=\"ltr\">provider</bdi> في وحدتك، ويُركّب معالج الإشعارات قبل محلّل المحتوى."
+    },
+    "does": [
+      {
+        "en": "Checks the webhook on the raw bytes and runs your code once",
+        "ar": "يتحقق من الإشعار على نصّه الأصلي وينفّذ كودك مرة واحدة"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Node.js 20.19 or later",
+        "ar": "<bdi dir=\"ltr\">Node.js</bdi> 20.19 أو أحدث"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "sdk/examples",
+    "code": {
+      "language": "ts",
+      "text": "import { webhookHandler } from 'bridrail-fintech/web';"
+    },
+    "docs": "https://docs.nestjs.com/faq/raw-body",
+    "checked": "2026-12-24",
+    "limit": null
+  },
+  {
+    "id": "laravel",
+    "name": "Laravel",
+    "kind": "framework",
+    "status": "Recipe",
+    "way": {
+      "en": "The PHP client talks to the gateway. A service provider and a webhook middleware come with it.",
+      "ar": "يتصل عميل <bdi dir=\"ltr\">PHP</bdi> بالبوابة، ومعه <bdi dir=\"ltr\">service provider</bdi> ووسيط <bdi dir=\"ltr\">middleware</bdi> للتحقق من الإشعارات."
+    },
+    "does": [
+      {
+        "en": "Create, check and refund payments with typed arrays",
+        "ar": "ينشئ الدفعات ويتحقق منها ويستردّها"
+      },
+      {
+        "en": "Refuses a webhook that is not genuine",
+        "ar": "يرفض الإشعار غير الصحيح"
+      }
+    ],
+    "needs": [
+      {
+        "en": "PHP 8.2",
+        "ar": "<bdi dir=\"ltr\">PHP</bdi> 8.2"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "sdk/clients/php",
+    "code": {
+      "language": "php",
+      "text": "$payment = $payments->createPayment(["
+    },
+    "docs": "https://laravel.com/docs/csrf",
+    "checked": "2026-12-24",
+    "limit": {
+      "en": "The client is tested against a real gateway. The Laravel parts have not been run.",
+      "ar": "العميل مُختبَر مع بوابة حقيقية، أما الجزء الخاص بـ <bdi dir=\"ltr\">Laravel</bdi> فلم يُشغّل بعد."
+    }
+  },
+  {
+    "id": "fastapi",
+    "name": "FastAPI",
+    "kind": "framework",
+    "status": "Experimental",
+    "way": {
+      "en": "The Python client talks to the gateway, and the webhook is one dependency of your route.",
+      "ar": "يتصل عميل <bdi dir=\"ltr\">Python</bdi> بالبوابة، والتحقق من الإشعار اعتمادية واحدة في مسارك."
+    },
+    "does": [
+      {
+        "en": "Typed calls, also with await",
+        "ar": "استدعاءات بأنواع محددة، ومع <bdi dir=\"ltr\">await</bdi> أيضًا"
+      },
+      {
+        "en": "Answers 401 to a webhook that is not genuine",
+        "ar": "يجيب بـ 401 على الإشعار غير الصحيح"
+      }
+    ],
+    "needs": [
+      {
+        "en": "Python",
+        "ar": "<bdi dir=\"ltr\">Python</bdi>"
+      },
+      {
+        "en": "The Bridrail gateway running on your own server, on a private network",
+        "ar": "بوابة <bdi dir=\"ltr\">Bridrail</bdi> تعمل على خادمك، داخل شبكة خاصة"
+      },
+      {
+        "en": "An account with a payment provider, in your own name",
+        "ar": "حساب باسمك لدى أحد مزوّدي الدفع"
+      }
+    ],
+    "folder": "sdk/clients/python",
+    "code": {
+      "language": "python",
+      "text": "async def paid(event: dict[str, Any] = Depends(webhook())):"
+    },
+    "docs": "https://fastapi.tiangolo.com/tutorial/dependencies/",
+    "checked": "2026-12-24",
+    "limit": null
+  }
+]

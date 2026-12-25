@@ -1,0 +1,99 @@
+---
+title: Quickstart
+description: One file, no account, no network. Create a payment with the built-in mock provider, check that it was paid, then break it in five ways.
+seoTitle: Payments quickstart for Node.js, no account | Bridrail
+status: Available
+sources: [examples/quickstart.mjs, src/client.ts, src/connectors/mock.ts, src/cli.ts]
+updated: 2026-12-25
+---
+In this page you make your first payment with Bridrail, in one file, without an account or a network. Bridrail has a pretend provider built in, `mock`, which plays the bank and the customer. You create a payment, check whether it was paid, and then see five ways in which a payment can fail.
+
+You need Node.js 20.19 or later.
+
+## 1. Install
+
+In a new folder, run:
+
+```sh
+npm init -y
+npm install bridrail-fintech
+```
+
+[Installation](/docs/installation) covers pnpm, TypeScript and the checkout package.
+
+## 2. Create a payment and check it
+
+Save this as `quickstart.mjs`:
+
+```js file=quickstart.mjs run
+import { Payments, isPaid } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const order = { reference: 'order-1001', amount: 15000, currency: 'SAR' }; // SAR 150.00
+
+const created = await payments.create({
+  ...order,
+  returnUrl: 'https://shop.example/return',
+  idempotencyKey: order.reference,
+});
+console.log(created.status, created.nextAction.type);
+
+// Later, when the customer is back: ask the provider.
+const current = await payments.retrieve(created.id);
+console.log(current.status, isPaid(current, order));
+```
+
+Run it with `node quickstart.mjs`. It prints:
+
+```text
+requires_action redirect
+succeeded true
+```
+
+## 3. Four lines worth understanding
+
+**`create` started a payment.** No money has moved at this point. The status is `requires_action` because the customer still has to pay. `nextAction` is what the customer has to do. Here its type is `redirect`: send the browser to `nextAction.url`. Two other types exist, `form` and `widget`, and [core concepts](/docs/core-concepts) covers them.
+
+**You would now save `created.id` with the order.** The id names the provider, so the same id is enough to read or refund the payment later, even after you change provider.
+
+**`retrieve` asked the provider.** The mock customer always finishes paying before you ask, so the status is `succeeded`.
+
+**`isPaid` compared the answer with the order.** It is true only when the status is `succeeded` and both the amount and the currency are the ones you expected. Fulfil no order without it, and none that you have refunded.
+
+## 4. Break it in five ways
+
+The mock provider chooses its behaviour from the last two digits of the amount. Change `15000` and run the file again.
+
+| Amount | What happens |
+| --- | --- |
+| `15001` | The bank declines the card. `retrieve` gives `failed` |
+| `15002` | The provider holds the payment for review: `processing` |
+| `15003` | The payment page expired |
+| `15091` | The provider is down. `create` throws `provider_unavailable` after two more tries |
+| `15092` | The answer is lost. `create` throws `ambiguous_outcome` |
+
+Look at the last two rows again. From your server they look alike, and they are opposites. After `15091` nothing was processed, so trying again is safe. After `15092` the provider may have acted, so it is not. Most double charges begin where code treats the second as the first. [Not charging twice](/docs/unknown-outcomes) takes them apart.
+
+## 5. Change the provider, keep the code
+
+Take test keys from your provider's dashboard and put them in the environment. The code does not change, except that the provider's name moves out of it: write `new Payments()` with no arguments.
+
+```sh
+export PAYMENT_PROVIDER=moyasar
+export MOYASAR_SECRET_KEY=sk_test_...
+npx bridrail-fintech doctor
+npx bridrail-fintech simulate --amount 15000 --currency SAR --reference order-1001
+npx bridrail-fintech pay
+```
+
+`doctor` checks that the credentials are present and well formed. `simulate` shows the request that would be sent. Neither contacts a provider. `pay` creates one sandbox payment and prints its payment page. It refuses to run in production, and it keeps a record in `~/.bridrail`.
+
+If the sandbox refuses your first payment, hold what `simulate` prints against the provider's documentation. It is the request itself, so the difference is usually visible in a minute.
+
+`npx bridrail-fintech providers` lists all providers, and `npx bridrail-fintech providers tap` lists the variables that one needs.
+
+## Next
+
+- [Take your first payment](/guides/first-payment) turns this file into a small shop with a return page.
+- [Handle webhooks](/guides/handle-webhooks) covers the customer who pays and never comes back.
+- [Errors](/docs/errors) lists every failure and what to do about it.

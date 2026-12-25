@@ -1,0 +1,728 @@
+{
+  "$comment": "What people know about each provider. Facts about implemented connectors come from their code. Set sandboxVerified or productionVerified only with evidence: {\"date\": \"…\", \"evidence\": \"docs/verification/….json\"}.",
+  "providers": [
+    {
+      "id": "moyasar",
+      "documentation": "https://docs.moyasar.com/llms.txt",
+      "sandbox": {
+        "available": true,
+        "access": "test keys (sk_test_…) on the same host"
+      },
+      "authentication": "HTTP Basic, secret key as user name",
+      "apiVersion": "v1",
+      "upstream": [
+        {
+          "name": "moyasar-php (official)",
+          "url": "https://github.com/moyasar/moyasar-php",
+          "license": "MIT"
+        },
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        },
+        {
+          "name": "PayKernel",
+          "url": "https://github.com/paykernel/paykernel",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "The hosted invoice page always captures. To authorize first, use Moyasar's own payment form, then `capture` here with the payment id.",
+        "The invoice page shows every method the account has.",
+        "No refund object exists: a refund reports the running total on the payment, so there is no `retrieveRefund`. The id of a refund is the payment's with that total behind it, such as `moyasar:pay_….2500`, so that two of one payment differ.",
+        "Moyasar documents an idempotency field for payments, not for invoices or refunds. A lost answer to those is reported as `ambiguous_outcome`.",
+        "Moyasar describes a void window of about two hours after a paid transaction; after that, refund.",
+        "Whether an invoice webhook carries `invoice_id` is not stated in the webhook reference. Without it the event still verifies, but names the payment (`pay_…`) instead of the invoice."
+      ]
+    },
+    {
+      "id": "tap",
+      "documentation": "https://developers.tap.company/llms.txt",
+      "sandbox": {
+        "available": true,
+        "access": "test keys (sk_test_…) on the same host"
+      },
+      "authentication": "Bearer secret key",
+      "apiVersion": "v2",
+      "upstream": [
+        {
+          "name": "@tap-payments/node (official)",
+          "url": "https://github.com/Tap-Payments/tap-payments-api-sdk",
+          "license": "MIT"
+        },
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        },
+        {
+          "name": "PayKernel",
+          "url": "https://github.com/paykernel/paykernel",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "BENEFIT, NAPS, OmanNet and Apple Pay work through Tap, but their source ids were not confirmed from a source read for this release: pass one as `providerOptions.tap.sourceId`.",
+        "Tap keeps idempotency keys for 24 hours.",
+        "Saving cards has to be enabled by Tap for the account."
+      ]
+    },
+    {
+      "id": "paytabs",
+      "documentation": "https://docs.paytabs.com/",
+      "sandbox": {
+        "available": true,
+        "access": "a test profile in the regional dashboard, same host as live"
+      },
+      "authentication": "Server key in the Authorization header",
+      "apiVersion": "PT2",
+      "upstream": [
+        {
+          "name": "paytabs_pt2 (official)",
+          "url": "https://github.com/paytabscom/paytabs-nodejs-package",
+          "license": "MIT"
+        },
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "PayTabs has no idempotency key: a lost answer to create, capture, void or refund is `ambiguous_outcome`.",
+        "IQD is left out until its decimal handling is confirmed with PayTabs.",
+        "Authorize and capture must be enabled on the profile.",
+        "Test and live profiles share a host, so `environment` cannot catch a mix-up of keys.",
+        "A refunded payment still reads as paid when PayTabs is asked. Bridrail adds the refunds it made itself, and those whose webhook arrived here, from the `store`. One made in the dashboard is only known through its webhook."
+      ]
+    },
+    {
+      "id": "hyperpay",
+      "documentation": "https://docs.oppwa.com",
+      "sandbox": {
+        "available": true,
+        "access": "test entity ids and token from HyperPay"
+      },
+      "authentication": "Bearer access token with an entity id per method",
+      "apiVersion": "v1",
+      "upstream": [
+        {
+          "name": "Active Merchant",
+          "url": "https://github.com/activemerchant/active_merchant",
+          "license": "MIT"
+        },
+        {
+          "name": "Hyperswitch",
+          "url": "https://github.com/juspay/hyperswitch",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "connector-service",
+          "url": "https://github.com/juspay/connector-service",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "The card form is a script on your own page (COPYandPAY), so your page needs a checkout step.",
+        "A checkout can only be asked about for a limited time. Store `transactionId` as soon as a payment succeeds and use it from then on.",
+        "Rawasi reports that the Saudi test simulator declines amounts with halalas: use whole riyals in the sandbox.",
+        "A refunded payment still reads as paid when HyperPay is asked. Bridrail adds the refunds it made itself, and those whose webhook arrived here, from the `store`. One made in the dashboard is only known through its webhook."
+      ]
+    },
+    {
+      "id": "myfatoorah",
+      "documentation": "https://docs.myfatoorah.com/",
+      "sandbox": {
+        "available": true,
+        "access": "apitest.myfatoorah.com with a test token"
+      },
+      "authentication": "Bearer API token",
+      "apiVersion": "v3 create, v2 status and refunds, webhook v2",
+      "upstream": [
+        {
+          "name": "PayKernel",
+          "url": "https://github.com/paykernel/paykernel",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Payments must be in the account's own currency, because status and refunds are reported in it. In the sandbox that is always KWD.",
+        "A refund is `pending` until a webhook or `retrieveRefund` confirms it.",
+        "Authorize and capture exist at MyFatoorah but are not implemented.",
+        "A refunded payment still reads as paid when MyFatoorah is asked. Bridrail adds the refunds it made itself, and those whose webhook arrived here, from the `store`. One made in the dashboard is only known through its webhook."
+      ]
+    },
+    {
+      "id": "paymob",
+      "documentation": "https://developers.paymob.com/",
+      "sandbox": {
+        "available": true,
+        "access": "test keys and test integration ids on the same host"
+      },
+      "authentication": "Token secret key",
+      "apiVersion": "Intention API v1",
+      "upstream": [
+        {
+          "name": "Paymob-AI-Integration-Skill (official)",
+          "url": "https://github.com/PaymobAccept/Paymob-AI-Integration-Skill",
+          "license": "MIT"
+        },
+        {
+          "name": "PayKernel",
+          "url": "https://github.com/paykernel/paykernel",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Oman is left out: whether Paymob Oman counts OMR in hundredths or thousandths is unconfirmed, and a wrong guess is a tenfold error.",
+        "Before the first webhook a payment can only be looked up with the older API key (`legacyApiKey`).",
+        "Which methods appear, and whether payments are only authorized, depends on the integration ids.",
+        "How Paymob signs a null field is undocumented. A wrong assumption rejects the webhook; it cannot accept a forged one."
+      ]
+    },
+    {
+      "id": "checkout",
+      "documentation": "https://www.checkout.com/docs",
+      "sandbox": {
+        "available": true,
+        "access": "sandbox account with sk_sbox_… keys"
+      },
+      "authentication": "Bearer secret key; older UUID keys go without Bearer",
+      "apiVersion": "Unified Payments API",
+      "upstream": [
+        {
+          "name": "checkout-sdk-node (official)",
+          "url": "https://github.com/checkout/checkout-sdk-node",
+          "license": "MIT"
+        },
+        {
+          "name": "connector-service",
+          "url": "https://github.com/juspay/connector-service",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "Hyperswitch",
+          "url": "https://github.com/juspay/hyperswitch",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "Active Merchant",
+          "url": "https://github.com/activemerchant/active_merchant",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Webhooks name the payment (`pay_…`), not the hosted page (`hpp_…`) that `create` returned: match them by `reference`.",
+        "Capture, void and refund finish later: they return `processing` or `pending`.",
+        "Amounts in KWD, BHD, OMR, JOD, IQD and TND must end in 0."
+      ]
+    },
+    {
+      "id": "iyzico",
+      "documentation": "https://docs.iyzico.com/llms.txt",
+      "sandbox": {
+        "available": true,
+        "access": "sandbox account, sandbox-api.iyzipay.com"
+      },
+      "authentication": "IYZWSv2 HMAC-SHA256 over random key, path and body",
+      "apiVersion": "v2 signing",
+      "upstream": [
+        {
+          "name": "iyzipay-node (official)",
+          "url": "https://github.com/iyzico/iyzipay-node",
+          "license": "MIT"
+        },
+        {
+          "name": "better-payment",
+          "url": "https://github.com/czaydev/better-payment",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "iyzico requires the buyer's identity number: pass `providerOptions.iyzico.identityNumber`.",
+        "The customer returns by POST, not GET.",
+        "Signed webhooks have to be enabled by iyzico for the account.",
+        "What a status check answers before the customer has paid is not documented; an error there is passed on as an error.",
+        "A refunded payment still reads as paid when iyzico is asked. Bridrail adds the refunds it made itself, from the `store`. One made in iyzico's own dashboard is not known here: record it with your order."
+      ]
+    },
+    {
+      "id": "thawani",
+      "documentation": "https://thawani-technologies.stoplight.io/docs/thawani-ecommerce-api/",
+      "sandbox": {
+        "available": true,
+        "access": "uatcheckout.thawani.om"
+      },
+      "authentication": "thawani-api-key header",
+      "apiVersion": "v1",
+      "upstream": [
+        {
+          "name": "rs-thawani",
+          "url": "https://github.com/ahmed-wahaibi/rs-thawani",
+          "license": "MIT"
+        },
+        {
+          "name": "thawani-node",
+          "url": "https://github.com/w7shdev/thawani",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Only full refunds: on the day of the payment Thawani returns the whole amount whatever is asked for.",
+        "`payment.*` webhooks carry no session or reference and arrive as `other`; act on `checkout.completed`.",
+        "A refunded payment still reads as paid when Thawani is asked. Bridrail adds the refunds it made itself, from the `store`. One made in Thawani's own dashboard is not known here: record it with your order."
+      ]
+    },
+    {
+      "id": "aps",
+      "documentation": "https://paymentservices.amazon.com/docs",
+      "sandbox": {
+        "available": true,
+        "access": "sandbox account, sbcheckout.payfort.com"
+      },
+      "authentication": "Signed parameters, SHA-256 or SHA-512 with separate request and response phrases",
+      "apiVersion": "FortAPI",
+      "upstream": [
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "The customer reaches the page by posting a form (`nextAction.type` is `form`).",
+        "References are limited to 31 characters, because every attempt needs a suffix of its own.",
+        "Authorize, capture and void exist at the provider but are not implemented."
+      ]
+    },
+    {
+      "id": "noon",
+      "documentation": "https://docs.noonpayments.com/",
+      "sandbox": {
+        "available": true,
+        "access": "api-test.noonpayments.com, api-test.sa.noonpayments.com, api-test.eg.noonpayments.com"
+      },
+      "authentication": "Authorization: Key, with base64 of business.application:key",
+      "apiVersion": "v1",
+      "upstream": [
+        {
+          "name": "connector-service",
+          "url": "https://github.com/juspay/connector-service",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "Hyperswitch",
+          "url": "https://github.com/juspay/hyperswitch",
+          "license": "Apache-2.0"
+        }
+      ],
+      "limitations": [
+        "Webhooks sign the order id and status, not the amount or your reference, so the order is read from noon before it is reported.",
+        "noon tests a webhook address with an empty body when you register it. That is answered with 401; if the dashboard insists on 200, answer empty bodies before they reach the library.",
+        "A partial reversal is reported as `unknown`: noon does not say how much is still held.",
+        "The currencies listed are those of noon's three markets and USD. Others may be possible on your account.",
+        "noon does not document that it ignores a repeated request, so a lost answer is reported as `ambiguous_outcome`."
+      ]
+    },
+    {
+      "id": "tabby",
+      "documentation": "https://docs.tabby.ai/llms.txt",
+      "sandbox": {
+        "available": true,
+        "access": "The same hosts with an sk_test_ key"
+      },
+      "authentication": "Bearer secret key",
+      "apiVersion": "v2",
+      "upstream": [
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Approval only reserves the money. `retrieve` never captures: call `capture` when the status is `authorized`, or ask Tabby to turn on auto-capture.",
+        "Captures are for the full amount. For a partial delivery, capture and close in Tabby's dashboard.",
+        "Tabby needs the order's lines, each with a category, and the date the customer registered. It decides about credit with them, so send true ones; the library does not make any up.",
+        "Tabby describes `reference_id` as an idempotency key without saying what a repeat returns, so a lost answer to a capture or refund is reported as `ambiguous_outcome`.",
+        "Webhooks prove themselves with a fixed header you choose, so the payment is read from Tabby before it is reported."
+      ]
+    },
+    {
+      "id": "tamara",
+      "documentation": "https://docs.tamara.co/llms.txt",
+      "sandbox": {
+        "available": true,
+        "access": "api-sandbox.tamara.co, with a sandbox token"
+      },
+      "authentication": "Bearer API token",
+      "apiVersion": null,
+      "upstream": [
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        },
+        {
+          "name": "connector-service",
+          "url": "https://github.com/juspay/connector-service",
+          "license": "Apache-2.0"
+        }
+      ],
+      "limitations": [
+        "Approval only reserves the money. An `approved` order expires unless it is authorised: `capture` does both, or turn on auto-authorisation in Tamara's portal.",
+        "Capturing tells Tamara that the goods have shipped. The shipping company is sent as \"not specified\".",
+        "Captures are for the full amount. Tamara captures by itself 21 days after authorising.",
+        "Partly canceled orders (`updated`) are reported as `unknown`.",
+        "The webhook token proves the sender and not the content, so the order is read from Tamara before it is reported."
+      ]
+    },
+    {
+      "id": "clickpay",
+      "documentation": "https://support.clickpay.com.sa/",
+      "sandbox": {
+        "available": true,
+        "access": "a test profile in the ClickPay dashboard, same host as live"
+      },
+      "authentication": "Server key in the Authorization header",
+      "apiVersion": "PT2",
+      "upstream": [
+        {
+          "name": "this library's PayTabs connector",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "ClickPay runs the PayTabs PT2 API on its own host, so this is the PayTabs connector with other settings. What holds for PayTabs holds here.",
+        "ClickPay's own pages do not describe how a callback is signed. The connector expects PayTabs' signature and refuses anything else.",
+        "Test and live profiles share a host, so `environment` cannot catch a mix-up of keys.",
+        "A refunded payment still reads as paid when ClickPay is asked. Bridrail adds the refunds it made itself, and those whose webhook arrived here, from the `store`. One made in the dashboard is only known through its webhook."
+      ]
+    },
+    {
+      "id": "alrajhi",
+      "documentation": "https://www.neoleap.com.sa/",
+      "sandbox": {
+        "available": true,
+        "access": "test terminal from the bank, on a host of its own"
+      },
+      "authentication": "Tranportal id and password inside AES-256 encrypted requests",
+      "apiVersion": "ARB REST, bank-hosted",
+      "upstream": [
+        {
+          "name": "ARB-Payment-Gateway",
+          "url": "https://github.com/egyjs/ARB-Payment-Gateway",
+          "license": "MIT"
+        },
+        {
+          "name": "alrajhi-payment-gateway",
+          "url": "https://github.com/YacoubAl-hardari/alrajhi-payment-gateway",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "The bank gives its integration guide to merchants only, so this follows two open-source clients, not the guide itself. Compare it with your copy before a sandbox run.",
+        "The two clients name different live hosts: the connector uses digitalpayments.neoleap.com.sa. Confirm yours with the bank.",
+        "The bank's notification carries no signature. Give the bank an address with `?token=` and your `webhookSecret`; the payment is then asked for before anything is believed.",
+        "The customer comes back to `returnUrl` with a POST, not a GET.",
+        "An inquiry before the customer has tried to pay is refused by the bank, and is reported as an error rather than guessed at.",
+        "Partial refunds are refused until the bank's rules for them are confirmed.",
+        "There is no idempotency key: a lost answer to create or refund is `ambiguous_outcome`.",
+        "A refunded payment still reads as paid when the bank is asked. Bridrail adds the refunds it made itself, from the `store`. One made in the bank's own dashboard is not known here: record it with your order."
+      ]
+    },
+    {
+      "id": "geidea",
+      "name": "Geidea",
+      "countries": [
+        "SA",
+        "EG",
+        "AE"
+      ],
+      "documentation": "https://docs.geidea.net/",
+      "sandbox": {
+        "available": true,
+        "access": "test credentials from Geidea, on the same hosts as live"
+      },
+      "authentication": "HTTP Basic (public key and API password) plus a signature in each request",
+      "upstream": [
+        {
+          "name": "@rawasi/payments",
+          "url": "https://github.com/rawasijs/rawasi",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "The page and the callback need HTTPS addresses, so `webhookUrl` is required.",
+        "Geidea has no idempotency key: a lost answer to create or refund is `ambiguous_outcome`.",
+        "There is no order until the customer tries to pay, so an untouched payment is known only by its own reference.",
+        "The connector always sells at once. Geidea can also authorize first; that is not built.",
+        "The callback signature follows Geidea's guide, whose sample payloads are pictures. Test it with a real callback before relying on it; the payment is read again in any case.",
+        "Test and live accounts share hosts, so `environment` cannot catch a mix-up of keys."
+      ],
+      "apiVersion": "direct/session v2"
+    },
+    {
+      "id": "paylink",
+      "documentation": "https://developer.paylink.sa/",
+      "sandbox": {
+        "available": true,
+        "access": "public test credentials in Paylink's documentation, on a host of its own"
+      },
+      "authentication": "API id and secret key exchanged for a 30-minute token",
+      "upstream": [
+        {
+          "name": "Paylink developer documentation",
+          "url": "https://developer.paylink.sa/",
+          "license": "documentation"
+        }
+      ],
+      "limitations": [
+        "Refunds are only in Paylink's dashboard and its partner API, so `refund` is `unsupported_operation`.",
+        "Paylink takes SAR 5.00 or more and needs the customer's name and mobile number.",
+        "Webhooks are not signed. They carry a header you choose, so the connector checks it and then asks Paylink for the invoice.",
+        "Paylink has no idempotency key: a lost answer to create is `ambiguous_outcome`.",
+        "An invoice that was paid and refunded reads as \"Canceled\" with a receipt; the connector reports it as refunded. Confirm that in the sandbox."
+      ]
+    },
+    {
+      "id": "network-international",
+      "name": "Network International (N-Genius)",
+      "countries": [
+        "AE",
+        "JO"
+      ],
+      "documentation": "https://docs.ngenius-payments.com/reference/create-an-order-paypage",
+      "sandbox": {
+        "available": null,
+        "access": "not confirmed"
+      },
+      "authentication": "OAuth-style access token",
+      "upstream": [
+        {
+          "name": "nafezly/payments (PHP)",
+          "url": "https://github.com/Nafezly/payments",
+          "license": "MIT"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "telr",
+      "name": "Telr",
+      "countries": [
+        "AE",
+        "SA"
+      ],
+      "documentation": "https://telr.com/",
+      "sandbox": {
+        "available": null,
+        "access": "not confirmed"
+      },
+      "upstream": [
+        {
+          "name": "Active Merchant",
+          "url": "https://github.com/activemerchant/active_merchant",
+          "license": "MIT"
+        },
+        {
+          "name": "nafezly/payments (PHP)",
+          "url": "https://github.com/Nafezly/payments",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Active Merchant's connector uses the direct card API, which would bring raw card data in scope. The hosted order.json API is what to build on."
+      ]
+    },
+    {
+      "id": "fawry",
+      "name": "Fawry",
+      "countries": [
+        "EG"
+      ],
+      "documentation": "https://developer.fawrystaging.com/docs/introduction",
+      "sandbox": {
+        "available": true,
+        "access": "staging host"
+      },
+      "upstream": [
+        {
+          "name": "@sarrafjs/fawry",
+          "url": "https://github.com/muhammedalaa1/sarraf",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "nafezly/payments (PHP)",
+          "url": "https://github.com/Nafezly/payments",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Reference-code payments need a `nextAction` type for \"pay this code at a shop\"."
+      ]
+    },
+    {
+      "id": "skipcash",
+      "name": "SkipCash",
+      "countries": [
+        "QA"
+      ],
+      "documentation": "https://github.com/SkipCash/skipcash-reactnative",
+      "sandbox": {
+        "available": null,
+        "access": "not confirmed"
+      },
+      "upstream": [],
+      "limitations": [
+        "Only client-side SDKs were found; the server API needs the provider's documentation."
+      ]
+    },
+    {
+      "id": "sadad-qatar",
+      "name": "SADAD Qatar",
+      "countries": [
+        "QA"
+      ],
+      "documentation": null,
+      "sandbox": {
+        "available": null,
+        "access": "not confirmed"
+      },
+      "upstream": [],
+      "limitations": [
+        "No public server documentation or open-source connector was found."
+      ]
+    },
+    {
+      "id": "zaincash",
+      "name": "ZainCash",
+      "countries": [
+        "IQ"
+      ],
+      "documentation": "https://docs.zaincash.iq",
+      "sandbox": {
+        "available": true,
+        "access": "test.zaincash.iq"
+      },
+      "authentication": "JWT, HS256",
+      "upstream": [
+        {
+          "name": "iraqpay",
+          "url": "https://github.com/Balghanimi/iraqpay",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Whole dinars: IQD has three decimals in ISO 4217 but is not paid in fractions."
+      ]
+    },
+    {
+      "id": "qi",
+      "name": "Qi (QiCard)",
+      "countries": [
+        "IQ"
+      ],
+      "documentation": "https://developers-gate.qi.iq",
+      "sandbox": {
+        "available": true,
+        "access": "uat-sandbox-3ds-api.qi.iq"
+      },
+      "authentication": "HTTP Basic",
+      "upstream": [
+        {
+          "name": "iraqpay",
+          "url": "https://github.com/Balghanimi/iraqpay",
+          "license": "MIT"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "fib",
+      "name": "First Iraqi Bank (FIB)",
+      "countries": [
+        "IQ"
+      ],
+      "documentation": "https://fib.iq/fib-payment-gateway",
+      "sandbox": {
+        "available": true,
+        "access": "fib.stage.fib.iq"
+      },
+      "authentication": "OAuth 2 client credentials",
+      "upstream": [
+        {
+          "name": "iraqpay",
+          "url": "https://github.com/Balghanimi/iraqpay",
+          "license": "MIT"
+        }
+      ],
+      "limitations": [
+        "Payment by QR code: needs a `nextAction` type for it."
+      ]
+    },
+    {
+      "id": "fastpay",
+      "name": "FastPay",
+      "countries": [
+        "IQ"
+      ],
+      "documentation": null,
+      "sandbox": {
+        "available": null,
+        "access": "not confirmed"
+      },
+      "upstream": [],
+      "limitations": [
+        "No public server documentation or open-source connector was found."
+      ]
+    },
+    {
+      "id": "paytr",
+      "name": "PayTR",
+      "countries": [
+        "TR"
+      ],
+      "documentation": "https://www.paytr.com",
+      "sandbox": {
+        "available": null,
+        "access": "not confirmed"
+      },
+      "upstream": [
+        {
+          "name": "better-payment",
+          "url": "https://github.com/czaydev/better-payment",
+          "license": "MIT"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "hesabe",
+      "name": "Hesabe",
+      "countries": [
+        "KW"
+      ],
+      "documentation": "https://developer.hesabe.com/docs/guides/transaction-enquiry/",
+      "sandbox": {
+        "available": true,
+        "access": "sandbox.hesabe.com"
+      },
+      "upstream": [
+        {
+          "name": "PayKernel",
+          "url": "https://github.com/paykernel/paykernel",
+          "license": "MIT"
+        }
+      ],
+      "limitations": []
+    }
+  ]
+}

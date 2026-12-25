@@ -1,0 +1,108 @@
+---
+title: Go to production
+description: Eight steps from a shop on the mock provider to the first real payment. Each one ends with a check that you can see with your own eyes.
+seoTitle: Take a payment integration to production | Bridrail
+status: Available
+sources: [docs/verification.md, SECURITY.md, src/client.ts, docs/compliance.md, examples/store/README.md, src/cli.ts]
+updated: 2026-12-24
+---
+A good launch of payments is boring. This guide gets you there in eight steps, from a shop that works with the mock provider to the first real payment, and each step ends with something you can check with your own eyes. The third matters most: a run in your provider's sandbox, with your own application, is the proof that this connector works with your account. Do not skip it.
+
+[Going live](/docs/going-live) has the same points as one list, to tick off at the end.
+
+## 1. Settle the contract
+
+You need a merchant account with a provider, in your company's name. Ask the provider, in writing:
+
+- Which currencies and methods are switched on, and what each costs.
+- When it pays out, and how you read its reports.
+- How long after a payment you can refund it.
+- Which PCI DSS questionnaire it expects from you. Your acquirer or assessor decides that. The library does not make you compliant.
+
+**Check:** you have test keys, and you know who answers when something is wrong on a weekend.
+
+## 2. Ask your code four questions
+
+Go through your own code with these four searches.
+
+1. Every place that calls `create`, `capture`, `void` or `refund` has an `idempotencyKey` made from the order, not from a random number.
+2. Every place that fulfils an order is behind `isPaid(payment, order)`, and refunds are written on the order. A refund that somebody makes in a provider's dashboard may never be known here, and [refunds](/docs/refunds) says with which providers.
+3. Every `catch` around these calls looks at `error.outcome` before it does anything else.
+4. No amount comes from the browser.
+
+**Check:** with the mock provider, amounts that end in `01`, `02`, `91` and `92` each lead to a page that tells the customer the truth.
+
+## 3. Prove the connector
+
+Switch to the provider's sandbox and use your own application, not a script. Pay, be declined, come back without paying, refund a part and then the rest. Receive the webhook. Close the browser after paying, and see the order turn paid without it. [Testing and sandbox](/docs/testing) has the eight steps.
+
+If something does not fit the provider's documentation, stop here. A connector can be corrected in your own project, as [write a connector](/guides/write-a-connector) shows.
+
+**Check:** for each case you have the date, the payment id and the status, and the provider's dashboard shows the same.
+
+## 4. Give it a memory that survives a restart
+
+One process that never restarts can keep its keys in memory. Yours is not like that. Pass a shared `store`, as in [idempotency](/docs/idempotency), or use the [checkout](/docs/checkout) with a `save` that refuses late writes.
+
+Give each request more time than two timeouts, which is 40 seconds with the default `timeoutMs`. On a serverless platform, look at the limit for your plan. A function that is stopped halfway leaves an unknown outcome.
+
+**Check:** start a payment, restart the application, and send the same request again. You get the same payment.
+
+## 5. Fail at the start, not at the first customer
+
+Creating the client does not check the keys. This function does, and it contacts nobody. Run it when the application starts, and refuse to start if it finds something.
+
+```js file=preflight.mjs run
+import { Payments } from 'bridrail-fintech';
+
+/** Run this when the application starts, before it takes traffic. Contacts nobody. */
+async function preflight(options) {
+  const problems = [];
+  const payments = new Payments(options);
+  if (payments.environment !== 'production') problems.push('the environment is still the sandbox');
+  if (!options.store) problems.push('idempotency keys are only in memory');
+  for (const id of payments.providers) {
+    await payments.describe(id).catch((error) => problems.push(error.message));
+  }
+  return problems;
+}
+
+console.log(await preflight({
+  environment: 'production',
+  providers: { moyasar: { credentials: { secretKey: 'sk_test_example' } } },
+}));
+```
+
+```text
+[
+  'idempotency keys are only in memory',
+  'moyasar: a test key cannot be used in production'
+]
+```
+
+It finds missing and malformed keys, and a mix-up of test and live keys where the key shows which it is. It cannot find a key that is well formed and wrong.
+
+**Check:** remove a key in your test environment. The application must not start.
+
+## 6. Learn about trouble before your customers tell you
+
+Pass `onTrace`, and set alerts for `ambiguous_outcome` and `authentication_error`. Start the two jobs from [reconcile payments](/guides/reconcile). Write a page for whoever is on duty that answers one question: an order has an unknown outcome, what now?
+
+**Check:** cause an unknown outcome with the mock provider in your test environment. Somebody gets the message and finds the page.
+
+## 7. Make the first real payment
+
+1. Set `PAYMENT_ENVIRONMENT=production` and the live keys, from your secret manager.
+2. Enter the live webhook address in the provider's dashboard. The one from the sandbox does not count.
+3. Start the application and look at the output of step 5.
+4. Pay a small amount with your own card.
+5. Compare your order, `retrieve` and the dashboard.
+6. Refund it, and compare again.
+
+**Check:** the money left your account and came back, and all three records agree on it.
+
+## 8. Open slowly
+
+Let a small part of your customers use it first, or open at a quiet hour. Look at every payment of the first days by hand. Add the second provider only when the first has been boring for some weeks: [add a second provider](/guides/second-provider).
+
+Know the way back. Changing `PAYMENT_PROVIDER` sends new payments elsewhere, and the old provider stays configured for its refunds and webhooks. Try that change once in your test environment, before you need it at night.

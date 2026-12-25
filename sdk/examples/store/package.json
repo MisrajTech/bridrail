@@ -1,0 +1,21 @@
+{
+  "name": "bridrail-fintech-store",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "simulator": "node simulator.mjs"
+  },
+  "dependencies": {
+    "@fontsource/readex-pro": "^5.2.0",
+    "bridrail-fintech": "file:../..",
+    "bridrail-fintech-checkout": "file:../../packages/checkout",
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.0.0", "typescript": "^5.9.0" }
+}

@@ -1,0 +1,121 @@
+---
+title: Money and currencies
+description: Amounts are whole numbers of the currency's smallest unit. 15000 is SAR 150.00 and KWD 15.000. Convert on the digits, never through a float.
+seoTitle: Currency minor units, SAR and KWD decimals | Bridrail
+status: Available
+sources: [src/money.ts, src/client.ts, docs/providers.md, src/connectors/checkout.ts, src/connectors/myfatoorah.ts, packages/checkout/src/messages.ts]
+updated: 2026-12-24
+---
+A hundred and fifty riyals and fifteen dinars are the same number here: `15000`. Every amount in this library is a whole number of the currency's smallest unit, the halala for the Saudi riyal and the fils for the Kuwaiti dinar. A riyal has a hundred halalas and a dinar has a thousand fils, and that one zero is where payment code in this region goes wrong. The connector writes the number the way its provider wants it.
+
+Decimals in JavaScript are not exact: `19.99 * 100` gives `1998.9999999999998`. One rounding in the wrong place, and an order is a halala short and never counts as paid. A whole number has nothing to round.
+
+## Convert at the edges
+
+Keep whole minor units everywhere: in your database, in your calculations and in every call. Convert only where a person reads or types an amount.
+
+```js file=minor-units.mjs run
+import { currencyDigits, fromDecimal, toDecimal } from 'bridrail-fintech';
+
+console.log(currencyDigits('SAR'), currencyDigits('KWD'), currencyDigits('JPY'));
+
+// Minor units to decimal text, for a page or a report.
+console.log(toDecimal(15000, 'SAR'));
+console.log(toDecimal(15000, 'KWD'));
+
+// Decimal text to minor units, without a floating-point step.
+console.log(fromDecimal('19.99', 'SAR'));
+console.log(fromDecimal('1.250', 'KWD'));
+
+// More decimals than the currency has: undefined, not a rounded guess.
+console.log(fromDecimal('19.999', 'SAR'));
+console.log(19.99 * 100);
+```
+
+```text
+2 3 0
+150.00
+15.000
+1999
+1250
+undefined
+1998.9999999999998
+```
+
+`toDecimal` gives text, not a number, because `15.000` as a number is `15`. `fromDecimal` returns `undefined` when the text is not a plain amount or has more decimals than the currency. Treat `undefined` as "ask again", not as zero. Neither function rounds.
+
+## Decimals of each currency
+
+| Decimals | Currencies |
+| --- | --- |
+| 3 | KWD, BHD, OMR, JOD, IQD, TND, LYD |
+| 2 | SAR, AED, QAR, EGP, TRY, LBP, SYP, YER, ILS, MAD, DZD, IRR, USD, EUR, GBP, CHF, INR, PKR |
+| 0 | JPY |
+
+The table is part of the library, and written out on purpose. JavaScript's own `Intl` follows display habits and reports no decimals for the Iraqi dinar, where ISO 4217 has three. A currency outside the table is refused with `invalid_request`, because a wrong number of decimals is an error of ten or a thousand times. Knowing a currency does not mean that a provider takes it: [routing](/docs/routing) checks that separately.
+
+## What is refused
+
+An amount must be a positive whole number. A decimal, a text and zero are all refused before anything is sent.
+
+```js file=bad-amounts.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+for (const amount of [150.5, '15000', 0]) {
+  try {
+    await payments.create({ amount, currency: 'SAR', reference: 'order-1002' });
+  } catch (error) {
+    if (!isPaymentError(error)) throw error;
+    console.log(error.code, '-', error.message);
+  }
+}
+```
+
+```text
+invalid_request - amount must be a positive whole number of minor units (15000 for SAR 150.00), got 150.5
+invalid_request - amount must be a positive whole number of minor units (15000 for SAR 150.00), got 15000
+invalid_request - amount must be a positive whole number of minor units (15000 for SAR 150.00), got 0
+```
+
+The second line is worth a look. The amount was the text `'15000'`, which is what a form field or an environment variable gives you. Convert it with `Number()` and check it, or read it from your order.
+
+The currency must be three capital letters, such as `SAR`. `sar` is refused.
+
+## The browser never names the price
+
+Take the amount from your own order, on the server. Never take it from the browser, not even as a hidden field: the customer can change it.
+
+After the payment, compare. `isPaid(payment, order)` is true only when the status is `succeeded` and the amount and the currency are exactly the order's. A customer who paid SAR 1.00 for an order of SAR 150.00 has a payment that succeeded and an order that is not paid.
+
+## Tax, shipping and items
+
+`taxAmount`, `shippingAmount` and the `unitAmount` of each item are parts of `amount`. They are not added to it. Pay-later providers insist on items. The library does not check that the parts add up to the whole, so check it yourself.
+
+## Splitting and percentages
+
+Do sums on whole numbers and decide where the remainder goes. SAR 100.00 in three equal parts is `3334 + 3333 + 3333`, not three times `3333.33`. For a percentage, multiply first, then round once:
+
+```js
+const vat = Math.round((amount * 15) / 115); // the tax inside a price that includes 15%
+```
+
+## Limits that some providers add
+
+| Provider | Limit |
+| --- | --- |
+| Checkout.com | Amounts in currencies with three decimals must end in `0` |
+| MyFatoorah | Only the account's own currency. Its sandbox is always in KWD |
+| Paymob | Only the currency of the account's region. Oman is left out, because its decimals are not confirmed |
+| Geidea | Only the currency of the account's region |
+| Paylink | SAR 5.00 or more |
+
+A provider that cannot take the amount is left out before a request is sent, and `route` gives the reason.
+
+<Warning>
+The checkout components use the same table, so what the customer sees is what is charged. Iraqi dinars are shown with their three decimals: `3000000` is 3,000.000. Nobody there pays with fils, so keep the last three digits at zero.
+</Warning>
+
+## Refunds and captures
+
+Both take minor units as well. When you leave the amount out, the library uses everything that is left. See [refunds](/docs/refunds) and [payment lifecycle](/docs/lifecycle).

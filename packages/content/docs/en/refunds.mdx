@@ -1,0 +1,143 @@
+---
+title: Refunds
+description: A refund returns money through the provider that took it. It needs an idempotency key, and pending does not mean that the money went back.
+seoTitle: Payment refunds without paying back twice | Bridrail
+status: Available
+sources: [src/client.ts, src/engine.ts, docs/providers.md, src/connectors/myfatoorah.ts, src/connectors/moyasar.ts, src/connectors/thawani.ts]
+updated: 2026-12-24
+---
+Charge a customer twice, and they call you. Refund them twice, and nobody calls. That is why refunds deserve the stricter code. A refund here is one call, `payments.refund({ paymentId, amount, idempotencyKey })`, and it returns money through the provider that took it. Leave `amount` out to return everything that is left. Always pass an `idempotencyKey`, because most providers do not notice a repeated refund and would pay the customer twice.
+
+```js file=refund.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const { id: paymentId } = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1010', idempotencyKey: 'order-1010' });
+
+const refund = await payments.refund({ paymentId, amount: 5000, reason: 'One item returned', idempotencyKey: 'order-1010/refund-1' });
+console.log(refund.status, refund.amount, refund.currency);
+
+// The same key again is the same refund, not a second one.
+const repeated = await payments.refund({ paymentId, amount: 5000, reason: 'One item returned', idempotencyKey: 'order-1010/refund-1' });
+console.log('same refund:', repeated.id === refund.id);
+
+try {
+  await payments.refund({ paymentId, amount: 15001, idempotencyKey: 'order-1010/refund-2' });
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code, '-', error.message);
+}
+```
+
+```text
+succeeded 5000 SAR
+same refund: true
+invalid_request - 5000 SAR of this payment was already returned, and 15001 more would be over the 15000 that was paid
+```
+
+## Five checks before any money moves
+
+The library reads the payment from the provider first. It refuses the refund, without sending it, when:
+
+- the payment is not `succeeded` or `partially_refunded` (void an `authorized` payment instead);
+- its status is `unknown`;
+- the currency you passed is not the payment's currency;
+- the amount is more than what is left, with everything counted that was already returned;
+- the amount is only a part and the provider can refund only in full.
+
+<Warning>
+Two things make this count complete: a [store that lasts](/docs/idempotency), and your own note of each refund on the order. The library cannot know about a refund that somebody made in the dashboard of iyzico, Thawani or Al Rajhi Bank, or one that was forgotten with the memory at a restart.
+</Warning>
+
+## One total for each payment
+
+Before a refund is sent, its amount is written into one total for that payment. It does not matter who asks: your application, a person at the command line or an AI assistant, and under which of the payment's two ids. Together they can never return more than was paid.
+
+| What came of the refund | In the total |
+| --- | --- |
+| The provider took it | Counts as returned |
+| The provider refused it, or was never reached | Taken out again |
+| No clear answer | Counts as returned, until a person has looked |
+| Made in the provider's dashboard | Added, when its webhook arrives |
+
+The total is kept for 400 days in the `store`. With only the memory of the process, a restart loses it.
+
+Providers differ in what they show on a refunded payment:
+
+| What the provider itself shows after a refund | Providers |
+| --- | --- |
+| The amount and the status change | Moyasar, Checkout.com, Paymob, Amazon Payment Services, Geidea, noon, Tabby, Tamara |
+| Only the status changes, after a full refund | Tap, Paylink |
+| Nothing changes. It still says `succeeded` | PayTabs, ClickPay, HyperPay, iyzico, MyFatoorah, Thawani, Al Rajhi Bank |
+
+You do not have to know this table by heart. `retrieve` and the webhooks add the refunds from the total above, so the status becomes `partially_refunded` or `refunded`, and `isPaid(payment, order)` is `false`. A lasting store matters most with the seven in the last row: without it, a job that asks again next week sees a paid order and may ship goods whose price you returned.
+
+## Pending does not mean done
+
+| `refund.status` | Meaning |
+| --- | --- |
+| `succeeded` | The provider confirmed it |
+| `pending` | The provider accepted it and will finish later |
+| `failed` | It was refused. The customer still has nothing back |
+| `unknown` | The provider's answer cannot be read safely. Look before you do anything else |
+
+MyFatoorah always answers `pending` first. For a pending refund, wait for a `refund.*` webhook or ask:
+
+```js
+const current = await payments.retrieveRefund({ id: refund.id, paymentId: refund.paymentId });
+```
+
+`retrieveRefund` works with Tap, PayTabs, ClickPay, MyFatoorah, Paymob, Checkout.com, Thawani, noon and Tabby. With the others it throws `unsupported_operation`. Read the payment again instead, or look in the dashboard.
+
+Tell the customer that the refund was made, not that the money has arrived. How long it takes to show on their account is up to their bank.
+
+## What each provider can do
+
+| | Providers |
+| --- | --- |
+| Full and partial | Moyasar, Tap, PayTabs, ClickPay, HyperPay, MyFatoorah, Paymob, Checkout.com, iyzico, Amazon Payment Services, noon, Tabby, Tamara, Geidea |
+| Full only | Thawani, Al Rajhi Bank |
+| Not through the library | Paylink. Use its dashboard |
+
+Refund a test payment in each provider's sandbox before you offer refunds to customers. It is the quickest way to learn which of these rows your own account allows.
+
+## The same refund again, or a second one?
+
+The same key returns the same refund, for 24 hours. After that the library has forgotten the key, and most providers would pay a second time, so look at your own record before you send an old refund again. A second refund for the same order, even for the same amount, needs a key of its own:
+
+| Refund | Key |
+| --- | --- |
+| The first item came back | `order-1010/refund-1` |
+| The second item came back | `order-1010/refund-2` |
+
+Store the refund with its number before you call. If the process dies, the next run finds the number and uses the same key. **That protects you only with a [store that lasts](/docs/idempotency).** The default store is memory. After a restart it has forgotten the key and the total, and the same call sends a second refund. Without a lasting store, treat a refund that you find half done as unknown and follow the next section.
+
+Do not use `refund.id` alone to tell two refunds apart. Some providers have no separate id for a refund, so two refunds of one payment can carry the same one. Your own number is the safe name.
+
+## When the answer is lost
+
+A lost answer to a refund throws `ambiguous_outcome`. The money may have gone back, so the library counts it as returned until somebody knows better, and refuses another refund that would go over what was paid. Do not repeat the refund with a new key. Do this instead:
+
+1. Read the payment with `retrieve`. If `amountRefunded` grew by your amount, or the status changed to `refunded`, the refund happened. If nothing changed, wait some minutes and read again, because the refund may still be on its way. Even then it means something only for the first group in the table above.
+2. Look in the provider's dashboard. For all providers outside the first group it is the only way to know that nothing happened.
+3. Write down what you found. Only when you are sure that there was no refund, say so, and send it again with a new key:
+
+```js
+await payments.resolveRefund({ paymentId, happened: false }); // or true, when the money did go back
+```
+
+On the command line the same is `npx bridrail-fintech resolve-refund <payment id> --happened no`, with the `--state` folder of the gateway.
+
+[Not charging twice](/docs/unknown-outcomes) has a runnable example of this case.
+
+## Void or refund
+
+A reservation (`authorized`) is released with `void`, and nothing has to be returned because nothing was taken. A payment that was taken is returned with `refund`. Moyasar and some others can void a paid transaction for a short time, but `refund` works in both cases.
+
+## After you change provider
+
+A refund always goes to the provider that took the payment. Keep the old provider's credentials configured until its last refund is no longer possible, even when all new payments go elsewhere.
+
+## Which id to pass
+
+Pass `payment.id`, or `payment.transactionId` where there is one. With HyperPay, store `transactionId` as soon as the payment succeeds: its checkout id can only be asked about for a limited time.

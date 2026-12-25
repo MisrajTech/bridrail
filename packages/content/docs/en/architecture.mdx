@@ -1,0 +1,85 @@
+---
+title: Architecture
+description: Bridrail runs inside your own app, with no server of ours. The five steps a payment passes, and what each one decides.
+seoTitle: Architecture of an open source payment router | Bridrail
+status: Available
+sources: [docs/architecture.md, src/client.ts, src/router.ts, src/http.ts, src/engine.ts, src/contract.ts]
+updated: 2026-12-24
+---
+Bridrail is a library that runs inside your own app, so your network gets no new server and no new company in the middle. One call to `create` is checked, matched against earlier calls, routed to a provider, turned into that provider's request and sent. No service of ours stands between you and the provider, and no database is required.
+
+## The path of one payment
+
+```text
+your application
+      |
+   Payments          validates, remembers keys, retries, fails over
+      |
+   router            which providers can take this, and in which order
+      |
+   connector         turns the request into one provider's format
+      |
+   http              sends one request, and says what its failure means
+      |
+   the provider
+```
+
+1. **Validation.** The amount must be a positive whole number, the currency a known code, and the reference 1 to 100 characters. A request that contains a card number is refused here, before anything is sent.
+2. **Idempotency.** If you gave a key, the client claims it in the store. A key that was used before returns the first result or stops the call.
+3. **Routing.** The router lists the providers that can take the payment, in order, with a reason for each one it leaves out. It is a plain function: it contacts nobody.
+4. **The connector.** It builds the provider's request and reads the answer. It cannot set its own retry rules.
+5. **HTTP.** One function sends every request and sorts every failure into "certainly not processed" or "unknown". Retries and failover depend on that answer alone, so no connector can get it wrong in a way of its own.
+
+Redirects from a provider are never followed, because they would carry your credentials to an address that nobody configured.
+
+## Every change is checked first
+
+`capture`, `void` and `refund` read the payment from the provider before they change it. That costs one request. In return, a wrong amount, a wrong currency or a payment in the wrong state is refused before money moves.
+
+## As a library or as a gateway
+
+```text
+MCP     REST     command line          your application
+  \       |        /                          |
+   contract and engine                        |
+   permission, limits, approval, audit        |
+              \                               |
+               ------------ Payments ---------
+```
+
+Your application calls `Payments` directly. Agents, other languages and the command line go through the **engine**, which adds permissions, spending limits, approvals and an audit log, and then calls the same `Payments` client. The 14 operations of the engine are defined once, so a rule cannot exist in REST and be missing in MCP.
+
+An application that imports only `bridrail-fintech` never loads the engine.
+
+## What it remembers, and for how long
+
+| What | Where | Lost on restart |
+| --- | --- | --- |
+| Idempotency keys and handled webhook ids | Memory, or a store that you pass | Yes, unless you pass a store |
+| Provider health and latency | Memory of each process | Yes |
+| Spending counters and the audit log | Files, when you use the gateway or the command line | No |
+| Orders, customers, amounts owed | Your database | It is yours |
+
+The library keeps no list of payments. The provider's name is part of each payment id, so the id alone says whom to ask.
+
+## Design decisions, and why
+
+**Unknown is a result, with a name and a next step.** A timeout cannot be turned into "failed" without guessing, and a guess here is somebody's second charge. The library hands you the doubt as it is.
+
+**A simulation runs the real connector.** `simulate` runs the same code as `create`, with a transport that records the request and stops. There is no second description of the request that could drift away from the first.
+
+**Money is never a float.** Conversions work on the digits of the number.
+
+**Currency digits come from a table in the library.** JavaScript's `Intl` follows display habits. It reports no decimals for the Iraqi dinar, where ISO 4217 has three.
+
+**Approval is a signature, not a flag.** The gateway holds only the public half of a person's key. Whoever takes over the gateway, or finds another tool in it, still cannot approve a payment.
+
+**MCP without its SDK.** The current revision of the protocol is one request and one answer. That is about 130 lines here. The official packages would have brought 98 more packages next to your payment keys.
+
+**A new provider touches nothing old.** noon was added with one connector and one fixture. The client, the router and the other connectors did not change by a line.
+
+**Other languages get clients, not copies.** The Python, Go, Rust, PHP, Java and Ruby clients call the gateway. A second implementation of signatures and retries would be a second place for each mistake.
+
+## Next
+
+[Routing and failover](/docs/routing) opens up step 3, and [idempotency](/docs/idempotency) step 2. [Security](/docs/security) draws the line between what the library protects and what stays yours.

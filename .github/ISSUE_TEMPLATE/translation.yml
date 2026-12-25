@@ -1,0 +1,39 @@
+name: Translation
+description: A correction or a review of the Arabic text.
+labels: ["type: translation", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The Arabic text was written by an AI and waits for a native speaker. When the two differ, the English text counts.
+        You may write in Arabic.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - Something is wrong or unnatural
+        - I read a whole file as a native speaker, and this is my review
+        - I offer to keep the Arabic up to date
+    validations:
+      required: true
+  - type: dropdown
+    id: native
+    attributes:
+      label: Is it your native language?
+      options: ["Yes", "No, but I work in it", "No"]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: For a correction, the sentence as it is, and how you would say it. For a review, the files that you read.
+    validations:
+      required: true
+  - type: checkboxes
+    id: credit
+    attributes:
+      label: Your name
+      options:
+        - label: My GitHub name may be mentioned as a reviewer. Without this, it is not.

@@ -1,0 +1,61 @@
+{
+  "name": "@bridrail/mcp",
+  "version": "0.2.1",
+  "private": true,
+  "description": "Read-only MCP server for Bridrail: documentation, provider registry, configuration checks, simulated payments and tested integration code.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "sideEffects": false,
+  "bin": {
+    "bridrail-mcp": "./dist/stdio.js"
+  },
+  "imports": {
+    "#data": "./data/index.json"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./build": {
+      "types": "./dist/build.d.ts",
+      "default": "./dist/build.js"
+    },
+    "./data.json": "./data/index.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "data",
+    "README.md"
+  ],
+  "scripts": {
+    "build:data": "node scripts/build-data.ts",
+    "build": "pnpm run build:data && tsc -p tsconfig.build.json && node scripts/mark-bin.ts",
+    "typecheck": "tsc --noEmit",
+    "pretest": "pnpm run build",
+    "test": "node --test \"test/*.test.ts\"",
+    "start": "node dist/stdio.js",
+    "pack:local": "node scripts/pack.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "bridrail-fintech": "file:../../vendor/bridrail-fintech-0.2.1.tgz"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.28.0",
+    "express": "^5.2.0",
+    "bridrail-fintech-checkout": "file:../../vendor/bridrail-fintech-checkout-0.2.1.tgz",
+    "hono": "^4.10.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "6.0.3"
+  }
+}

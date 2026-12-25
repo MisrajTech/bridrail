@@ -1,0 +1,45 @@
+name: Documentation
+description: A page is wrong, unclear or missing something.
+labels: ["type: docs", "needs triage"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The address or the file. For a wrong word, a pull request is faster than this form.
+      placeholder: packages/content/docs/en/refunds.mdx
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options: [English, Arabic, Both]
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is the matter?
+      options:
+        - It says something that the code does not do
+        - A sample does not run, or prints something else
+        - I did not understand it
+        - Something is missing
+        - The Arabic is unnatural, or says something else than English
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Quote the sentence. Say what you were trying to do, and what you expected to read.
+    validations:
+      required: true
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no key, card number or customer detail in this report.
+          required: true

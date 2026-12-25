@@ -1,0 +1,150 @@
+---
+title: البوابة واللغات الأخرى
+description: شغّل الحزمة خادمًا صغيرًا عندك، واتصل به عبر REST أو MCP من Python وGo وPHP وJava وRuby وRust. وتبقى مفاتيح المزوّد في داخله.
+seoTitle: الدفع من PHP وPython وGo وJava بواجهة واحدة | Bridrail
+status: Available
+sources: [docs/gateway.md, src/gateway/server.ts, src/contract.ts, src/engine.ts, clients/README.md, clients/python/src/bridrail/_client.py, docs/frameworks.md]
+updated: 2026-12-25
+---
+إذا كان تطبيقك مكتوبًا بلغة <bdi>PHP</bdi> أو <bdi>Python</bdi> أو <bdi>Go</bdi> أو <bdi>Java</bdi> أو <bdi>Ruby</bdi> أو <bdi>Rust</bdi>، فأنت تستخدم <bdi>Bridrail</bdi> عبر البوابة. وهي خادم <bdi>HTTP</bdi> صغير تشغّله أنت: يرسل إليها تطبيقك الطلب، وتخاطب هي مزوّد الدفع. تبقى مفاتيح المزوّد داخل البوابة، فلا يراها أي تطبيق. واستخدمها أيضًا إذا أردت أن تشترك عدة تطبيقات في قواعد دفع واحدة، أو أن يدفع [مساعد ذكي](/docs/agents). أما تطبيق <bdi>JavaScript</bdi> فيستدعي الحزمة مباشرة.
+
+## شغّلها
+
+```sh
+export PAYMENT_PROVIDER=mock
+export GATEWAY_API_KEY=$(openssl rand -hex 24)
+npx bridrail-fintech serve --port 8080
+```
+
+تستمع على `127.0.0.1` إلى أن تمرر `--host`. ويجب ألا يقل المفتاح عن 16 خانة.
+
+```sh
+curl http://127.0.0.1:8080/v1/payments \
+  -H "Authorization: Bearer $GATEWAY_API_KEY" \
+  -d '{"amount": 15000, "currency": "SAR", "reference": "order-1012"}'
+```
+
+وتستطيع تشغيلها من الكود أيضًا. يشغّل هذا الملف بوابة، ويستخدمها كما يستخدمها أي عميل، ثم يوقفها:
+
+```js file=gateway.mjs run
+import { Payments } from 'bridrail-fintech';
+import { createGateway } from 'bridrail-fintech/gateway';
+
+const apiKey = 'a-long-random-key-of-your-own'; // from your secret manager
+const gateway = createGateway({ payments: new Payments({ provider: 'mock' }), apiKey });
+await new Promise((done) => gateway.listen(0, '127.0.0.1', done));
+const url = `http://127.0.0.1:${gateway.address().port}`;
+
+// Any language can send this.
+const create = () => fetch(`${url}/v1/payments`, {
+  method: 'POST',
+  headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+  body: JSON.stringify({ amount: 15000, currency: 'SAR', reference: 'order-1012' }),
+});
+
+const first = await create();
+const payment = await first.json();
+console.log(first.status, payment.status);
+
+const repeat = await (await create()).json();
+console.log('replayed:', repeat.replayed, 'same payment:', repeat.id === payment.id);
+
+const current = await fetch(`${url}/v1/payments/${encodeURIComponent(payment.id)}`, { headers: { authorization: `Bearer ${apiKey}` } });
+console.log((await current.json()).status);
+
+gateway.closeAllConnections();
+gateway.close();
+```
+
+```text
+201 requires_action
+replayed: true same payment: true
+succeeded
+```
+
+## المسارات
+
+| المسار | ما يفعله |
+| --- | --- |
+| `POST /v1/simulations` | يعرض ما ستفعله عملية دفع، ولا يتصل بأحد |
+| `POST /v1/payments` | ينشئ عملية دفع |
+| `GET /v1/payments/{paymentId}` | يقرأ عملية من المزوّد |
+| `GET /v1/payments?provider=…&reference=…` | يبحث عن عملية بالمرجع |
+| `POST /v1/payments/{paymentId}/capture` | يحصّل المبلغ المحجوز |
+| `POST /v1/payments/{paymentId}/void` | يلغي الحجز |
+| `POST /v1/payments/{paymentId}/refunds` | يردّ المال |
+| `POST /v1/saved-card-charges` | يخصم من بطاقة محفوظة |
+| `POST /v1/reconciliations` | يقارن 50 عملية على الأكثر بما عند المزوّدين |
+| `GET /v1/providers` و`GET /v1/configuration` | ما هو موجود وما هو مضبوط |
+
+وثيقة <bdi>OpenAPI</bdi> الكاملة داخل الحزمة في `bridrail-fintech/openapi.json`. وخارج `/v1` توجد المسارات `/health` و`/metrics` و`/mcp`.
+
+## الطلب نفسه مرتين
+
+المرجع `reference` هو مفتاح العملية. المرجع نفسه بالتفاصيل نفسها خلال 24 ساعة يعيد العملية الأولى ومعها `"replayed": true`. والمرجع نفسه بتفاصيل أخرى يُرفض بالخطأ `idempotency_conflict`. وبعد 24 ساعة تكون البوابة قد نسيت المرجع، فينشئ الطلب نفسه عملية دفع ثانية. وإذا أردت محاولة ثانية فعلًا، فأرسل الترويسة `Idempotency-Key` بقيمة جديدة. والطلبات التي لا تغيّر شيئًا تتجاهلها.
+
+أما التحصيل وإلغاء الحجز والاسترداد دون مفتاح فتُعرف من محتواها. ولذلك يُعدّ استردادان جزئيان متساويان لعملية واحدة استردادًا واحدًا، إلا إذا كان للثاني مفتاح خاص به.
+
+## الأخطاء
+
+لكل فشل الشكل نفسه، `{ "error": { "code", "message", "outcome", "retryable", "nextStep" } }`، ومعه حالة <bdi>HTTP</bdi> المناسبة. تجد الاثنين في [الأخطاء](/docs/errors). وإذا كانت `outcome` هي `unknown`، فتحقق قبل أن تدفع مرة أخرى.
+
+وإذا انقطع الاتصال بينك وبين البوابة، فأرسل الطلب نفسه من جديد بالمرجع نفسه خلال 24 ساعة. ستعيد البوابة النتيجة الأولى إن وُجدت.
+
+## المكتبات
+
+هذه مكتبات خفيفة عمدًا. ليس فيها قواعد دفع ولا تعيد المحاولة، فلا يبقى إلا مكان واحد يمكن أن تخطئ فيه إعادة المحاولة، وهو مكان مختبَر. تقرأ كل واحدة منها `BRIDRAIL_URL` و`BRIDRAIL_KEY`.
+
+| اللغة | الحالة | تحتاج إلى |
+| --- | --- | --- |
+| <bdi>Python</bdi> | متاحة، `pip install bridrail-fintech` | 3.11 |
+| <bdi>Go</bdi> | متاحة بالكود المصدري | 1.23 |
+| <bdi>Rust</bdi> | متاحة بالكود المصدري | 1.82 |
+| <bdi>PHP</bdi> | متاحة بالكود المصدري | 8.2 |
+| <bdi>Java</bdi> | متاحة بالكود المصدري | 17 |
+| <bdi>Ruby</bdi> | متاحة بالكود المصدري | 3.2 |
+| <bdi>.NET</bdi> | مخطّط لها | |
+
+مكتبة <bdi>Python</bdi> متاحة على <bdi>PyPI</bdi> باسم `bridrail-fintech`، وتستوردها في الكود باسم `bridrail`. وتأتي بقية المكتبات كودًا مصدريًا في [`sdk/clients`](https://github.com/MisrajTech/bridrail/tree/main/sdk/clients) داخل مستودع المصدر. ومن دون مكتبة استدعِ مسارات <bdi>REST</bdi> مباشرة، أو ولّد مكتبة من وثيقة <bdi>OpenAPI</bdi> الموجودة داخل الحزمة.
+
+```python
+from bridrail import Client, PaymentError
+
+payments = Client()  # BRIDRAIL_URL and BRIDRAIL_KEY
+
+try:
+    payment = payments.create_payment(amount=15000, currency="SAR", reference="order-1012", return_url="https://shop.example/return")
+    print(payment["next_action"]["url"])  # send the customer there
+except PaymentError as error:
+    if error.outcome == "unknown":
+        print("Look before you pay again:", error.next_step)
+    else:
+        raise
+```
+
+## توقيع واحد للإشعارات من كل المزوّدين
+
+وجّه كل مزوّد إلى `https://your-gateway/v1/webhooks/<provider>`. تتحقق البوابة من الإشعار، ثم ترسله إلى تطبيقك بالشكل الموحّد:
+
+```sh
+export WEBHOOK_FORWARD_URL=https://app.example/payments
+export WEBHOOK_FORWARD_SECRET=$(openssl rand -hex 24)
+```
+
+يفحص تطبيقك ترويسة واحدة أيًا كان المزوّد: `x-bridrail-signature: t=<seconds>,v1=<hex>`.
+
+1. احسب <bdi>HMAC-SHA256</bdi> للنص `<t>.<raw body>` بسرّ الإرسال، واكتبه بالنظام الست عشري وبأحرف صغيرة.
+2. قارنه بقيمة `v1` في زمن ثابت.
+3. ارفض الإشعار إذا مضى على `t` أكثر من خمس دقائق.
+4. عالج كل حدث مرة واحدة بحسب `id`، وأجب بـ <bdi>2xx</bdi> بعد أن تحفظ عملك.
+
+إذا لم يجب تطبيقك بـ <bdi>2xx</bdi>، طُلب من المزوّد أن يرسل الإشعار مرة أخرى. والمكتبات تتضمن هذا الفحص.
+
+## قبل أن تفتحها للشبكة
+
+- يستطيع `GATEWAY_API_KEY` فعل كل شيء، ومنه الاسترداد. أعطه لخادمك أنت فقط. وكل مستدعٍ آخر يأخذ مفتاحًا خاصًا به وله حدود، كما تشرح صفحة [الدفع عبر مساعد ذكي](/docs/agents).
+- ضع أمامها <bdi>TLS</bdi>، وأبقها في شبكة خاصة. لا يحتاج إلى الوصول من الخارج إلا `/v1/webhooks/`.
+- يحتوي مجلد `--state`، وهو `~/.bridrail` ما لم تغيّره، على سجلات منع التكرار وعدادات الإنفاق وسجلّ التدقيق. وفي هذه السجلات عمليات الدفع ورموز البطاقات المحفوظة. ضعه على قرص محلي، وأبعده عن النسخ الاحتياطية التي يقرؤها كثيرون.
+- تستطيع عدة نسخ من البوابة على جهاز واحد أن تتشارك المجلد، ولا تستطيع ذلك عدة أجهزة. في هذه الحالة شغّل البوابة من الكود مع `state` و`audit` مبنيين على قاعدة بياناتك.
+- لا تستدعها من صفحة يفتحها العملاء، فالمفتاح الموجود في صفحة يقرؤه كل من يفتحها. والخيار `allowedOrigins` لصفحة داخلية لها مفتاح خاص محدود، وليس لـ `GATEWAY_API_KEY` أبدًا.
+- يُسمح للمستدعي الذي يعمل ضمن سياسة بـ 600 طلب في الدقيقة، وللعنوان الذي لا يرسل مفتاحًا صحيحًا بـ 60. بعد ذلك يكون الجواب 429. أما مفتاحك أنت فلا يُحسب عليه شيء.

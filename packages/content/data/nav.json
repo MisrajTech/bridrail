@@ -1,0 +1,215 @@
+{
+ "docs": [
+  {
+   "en": "Start",
+   "ar": "البداية",
+   "items": [
+    {
+     "slug": "introduction",
+     "en": "Introduction",
+     "ar": "مقدمة"
+    },
+    {
+     "slug": "quickstart",
+     "en": "Quickstart",
+     "ar": "البدء السريع"
+    },
+    {
+     "slug": "installation",
+     "en": "Installation",
+     "ar": "التثبيت"
+    },
+    {
+     "slug": "core-concepts",
+     "en": "Core concepts",
+     "ar": "المفاهيم الأساسية"
+    },
+    {
+     "slug": "architecture",
+     "en": "Architecture",
+     "ar": "البنية"
+    }
+   ]
+  },
+  {
+   "en": "Money safety",
+   "ar": "سلامة الأموال",
+   "items": [
+    {
+     "slug": "money",
+     "en": "Money and currencies",
+     "ar": "المبالغ والعملات"
+    },
+    {
+     "slug": "routing",
+     "en": "Routing and failover",
+     "ar": "التوجيه والتحويل عند العطل"
+    },
+    {
+     "slug": "idempotency",
+     "en": "Idempotency keys",
+     "ar": "منع التكرار"
+    },
+    {
+     "slug": "unknown-outcomes",
+     "en": "Not charging twice",
+     "ar": "منع الخصم مرتين"
+    },
+    {
+     "slug": "lifecycle",
+     "en": "Payment lifecycle",
+     "ar": "مراحل عملية الدفع"
+    },
+    {
+     "slug": "refunds",
+     "en": "Refunds",
+     "ar": "الاسترداد"
+    },
+    {
+     "slug": "webhooks",
+     "en": "Webhooks",
+     "ar": "إشعارات Webhook"
+    }
+   ]
+  },
+  {
+   "en": "Build",
+   "ar": "البناء",
+   "items": [
+    {
+     "slug": "mcp-builder",
+     "en": "Build your payment page by chat",
+     "ar": "ابنِ صفحة الدفع بالمحادثة"
+    },
+    {
+     "slug": "studio",
+     "en": "Design your payment page",
+     "ar": "صمّم صفحة الدفع"
+    },
+    {
+     "slug": "configuration",
+     "en": "Configuration",
+     "ar": "الإعدادات"
+    },
+    {
+     "slug": "checkout",
+     "en": "Checkout components",
+     "ar": "مكوّنات صفحة الدفع"
+    },
+    {
+     "slug": "gateway",
+     "en": "Gateway and other languages",
+     "ar": "البوابة واللغات الأخرى"
+    },
+    {
+     "slug": "integrations",
+     "en": "Stores and business software",
+     "ar": "المتاجر وبرامج العمل"
+    },
+    {
+     "slug": "agents",
+     "en": "Payments by an AI assistant",
+     "ar": "الدفع عبر مساعد ذكي"
+    },
+    {
+     "slug": "sandbox",
+     "en": "Rehearse a payment",
+     "ar": "جرّب عملية دفع كاملة"
+    },
+    {
+     "slug": "testing",
+     "en": "Testing and sandbox",
+     "ar": "الاختبار"
+    },
+    {
+     "slug": "errors",
+     "en": "Errors",
+     "ar": "الأخطاء"
+    }
+   ]
+  },
+  {
+   "en": "Run",
+   "ar": "التشغيل",
+   "items": [
+    {
+     "slug": "security",
+     "en": "Security",
+     "ar": "الأمان"
+    },
+    {
+     "slug": "observability",
+     "en": "Observability",
+     "ar": "المراقبة"
+    },
+    {
+     "slug": "going-live",
+     "en": "Going live",
+     "ar": "الانتقال إلى الإنتاج"
+    },
+    {
+     "slug": "versioning",
+     "en": "Versions and migration",
+     "ar": "الإصدارات والترقية"
+    },
+    {
+     "slug": "glossary",
+     "en": "Glossary",
+     "ar": "المصطلحات"
+    }
+   ]
+  }
+ ],
+ "guides": [
+  {
+   "slug": "first-payment",
+   "en": "Take your first payment",
+   "ar": "نفّذ أول عملية دفع"
+  },
+  {
+   "slug": "nextjs-checkout",
+   "en": "A Next.js checkout",
+   "ar": "صفحة دفع في Next.js"
+  },
+  {
+   "slug": "second-provider",
+   "en": "Add a second provider",
+   "ar": "أضف مزوّدًا ثانيًا"
+  },
+  {
+   "slug": "safe-failover",
+   "en": "Test failover safely",
+   "ar": "اختبر التحويل عند العطل"
+  },
+  {
+   "slug": "handle-webhooks",
+   "en": "Handle webhooks",
+   "ar": "استقبل إشعارات webhook"
+  },
+  {
+   "slug": "reconcile",
+   "en": "Reconcile payments",
+   "ar": "طابق عمليات الدفع"
+  },
+  {
+   "slug": "arabic-checkout",
+   "en": "Build an Arabic checkout",
+   "ar": "ابنِ صفحة دفع عربية"
+  },
+  {
+   "slug": "write-a-connector",
+   "en": "Add a payment provider",
+   "ar": "أضف مزوّد دفع جديدًا"
+  },
+  {
+   "slug": "connect-an-agent",
+   "en": "Let an AI assistant take payments",
+   "ar": "دع مساعدًا ذكيًا يستقبل المدفوعات"
+  },
+  {
+   "slug": "go-to-production",
+   "en": "Go to production",
+   "ar": "انتقل إلى الإنتاج"
+  }
+ ]
+}

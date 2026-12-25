@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.brdgpay.bridrail</groupId>
+  <artifactId>bridrail</artifactId>
+  <version>0.2.1</version>
+  <name>Bridrail</name>
+  <description>Client for the Bridrail gateway: one contract for payment providers in the GCC and Middle East</description>
+  <url>https://rails.brdgpay.com</url>
+  <developers><developer><name>BrdgPay</name></developer></developers>
+  <scm><url>https://github.com/MisrajTech/bridrail</url><connection>scm:git:https://github.com/MisrajTech/bridrail.git</connection></scm>
+  <issueManagement><system>GitHub</system><url>https://github.com/MisrajTech/bridrail/issues</url></issueManagement>
+  <licenses><license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <!-- No dependencies, on purpose. The test is a plain main class: see scripts/test-clients.mjs. -->
+</project>

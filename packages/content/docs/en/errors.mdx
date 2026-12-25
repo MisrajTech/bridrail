@@ -1,0 +1,239 @@
+---
+title: Errors
+description: All 17 error codes in one table, with what happened, whether money may have moved, and what to do. Read outcome first, then the code.
+seoTitle: Payment API error codes and what to do | Bridrail
+status: Available
+sources: [src/errors.ts, src/contract.ts, src/http.ts, src/client.ts, src/engine.ts, docs/operations.md, src/gateway/server.ts]
+updated: 2026-12-24
+---
+A payment error has one job before all others: to say whether money may have moved. Here that is a field. Every failure is a `PaymentError` with a stable `code` and an `outcome`. If `outcome` is `unknown`, money may have moved, and you must find out before you do anything else. If it is `not_processed`, the provider did not act on this request, and the code tells you what to fix.
+
+## One function for every failure
+
+```js file=handle-errors.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock', sleep: async () => {} });
+
+const checking = 'we are checking your payment, please do not pay again';
+
+/** What a shop does with each kind of failure. */
+async function startPayment(order) {
+  try {
+    const payment = await payments.create({ ...order, idempotencyKey: `${order.reference}/try-1` });
+    if (payment.nextAction?.url) return { show: 'payment page', url: payment.nextAction.url };
+    return { show: checking }; // created, but not in a state the customer can use
+  } catch (error) {
+    const unclear = !isPaymentError(error) || error.outcome === 'unknown' || ['provider_error', 'idempotency_in_progress'].includes(error.code);
+    if (unclear) {
+      console.log('for the logs:', error.code, error.message);
+      return { show: checking };
+    }
+    if (error.code === 'declined') return { show: 'the payment was refused, try another way to pay' };
+    if (error.retryable) return { show: 'payments are unavailable for a moment, nothing was charged' };
+    console.log('for the logs:', error.code, error.message); // yours to fix, not the customer's
+    return { show: 'something went wrong, nothing was charged' };
+  }
+}
+
+for (const amount of [15000, 15092, 15091, -1]) {
+  const { show } = await startPayment({ amount, currency: 'SAR', reference: `order-${amount}` });
+  console.log(amount, show);
+}
+```
+
+```text
+15000 payment page
+for the logs: ambiguous_outcome mock: gave no answer (mock)
+15092 we are checking your payment, please do not pay again
+15091 payments are unavailable for a moment, nothing was charged
+for the logs: invalid_request amount must be a positive whole number of minor units (15000 for SAR 150.00), got -1
+-1 something went wrong, nothing was charged
+```
+
+The first test in the function is the one that matters. Keep it above all others.
+
+It also catches what is not so obvious. An error that is not a `PaymentError` proves nothing about the money. And two codes have the outcome `not_processed` although money may have moved: `idempotency_in_progress`, where the first call is still running, and `provider_error`.
+
+## What an error tells you
+
+| Field | Meaning |
+| --- | --- |
+| `code` | One of the 17 codes below |
+| `outcome` | `not_processed` or `unknown` |
+| `retryable` | `true` when the same request can be sent again without risk and might work |
+| `message` | For your logs. Credentials and card numbers are removed |
+| `nextStep` | What to do, in one or two sentences |
+| `provider`, `operation` | Where it happened |
+| `providerCode`, `httpStatus` | What the provider said, where known |
+| `missing` | Request fields that the provider needs |
+| `attempts` | One reason for each provider that was tried or ruled out. Missing when only one provider was left to try, even if others had been ruled out before |
+| `retryAfterMs` | How long the provider asks you to wait |
+
+Show the customer words of your own. `message` is written for developers.
+
+## All 17 codes, by what is at stake
+
+| Code | HTTP | May money have moved? | What to do |
+| --- | --- | --- | --- |
+| [`ambiguous_outcome`](#ambiguous_outcome) | 504 | **Yes** | Find out. Do not repeat |
+| [`provider_error`](#provider_error) | 502 | Check | Read the payment first |
+| [`idempotency_in_progress`](#idempotency_in_progress) | 409 | Not known yet | Wait, then ask again with the same key |
+| [`declined`](#declined) | 402 | No | Offer another way to pay |
+| [`provider_unavailable`](#provider_unavailable) | 503 | No | Try again later |
+| [`rate_limited`](#rate_limited) | 429 | No | Wait, then try again |
+| [`invalid_request`](#invalid_request) | 400 | No | Correct the request |
+| [`unsupported_operation`](#unsupported_operation) | 422 | No | Use another provider or another way |
+| [`no_route`](#no_route) | 422 | No | Read `attempts` |
+| [`not_found`](#not_found) | 404 | No | Check the id |
+| [`idempotency_conflict`](#idempotency_conflict) | 409 | Not by this call | Use a new key for a new request |
+| [`configuration_error`](#configuration_error) | 500 | No | Fix the settings |
+| [`authentication_error`](#authentication_error) | 502 | No | Correct the keys |
+| [`invalid_webhook`](#invalid_webhook) | 401 | No | Ignore the content |
+| [`permission_denied`](#permission_denied) | 403 | No | Ask whoever set the policy |
+| [`limit_exceeded`](#limit_exceeded) | 403 | No | Stop |
+| [`approval_required`](#approval_required) | 403 | No | Give the request to a person |
+
+The HTTP column is what the gateway and the webhook helpers answer.
+
+## `ambiguous_outcome`
+
+**What happened.** A request that changes something was sent, and no readable answer came back: a timeout, a dropped connection, HTTP 5xx or an unreadable body. The code also appears when you repeat a key whose first attempt ended like this.
+
+**May money have moved?** Yes.
+
+**What to do.** Do not repeat the call with a new key and do not use another provider. Tell the customer that you are checking. Wait for the webhook, search with `findByReference` where the provider has it, or look in the dashboard. [Not charging twice](/docs/unknown-outcomes) has the whole procedure.
+
+## `provider_error`
+
+**What happened.** The provider's answer could not be read, or its status for a payment is `unknown`, so `capture`, `void` or `refund` refused to go on.
+
+**May money have moved?** Take it as possible. `outcome` often says `not_processed` for this code, because no change was sent. The payment itself is still unclear.
+
+**What to do.** Read the payment with `retrieve`. If its status stays `unknown`, look in the dashboard.
+
+## `idempotency_in_progress`
+
+**What happened.** Another call with the same key is running at this moment. For a webhook, the same event is being handled.
+
+**May money have moved?** Not known until the first call ends.
+
+**What to do.** Wait a few seconds and send the same request with the same key. You then get the first result. If it does not end within five minutes, the first process has died, and the answer becomes `ambiguous_outcome`.
+
+## `declined`
+
+**What happened.** The bank or the provider refused. For a card this is usually not an error that is thrown: the payment has the status `failed`, with `failure.code` set to `declined`. It is thrown when the refusal comes at once, for example when Tabby does not accept an order or a provider refuses a refund.
+
+**May money have moved?** No.
+
+**What to do.** Do not repeat it unchanged. Let the customer use another card or another way to pay, with a new key. The library never sends a declined payment to another provider.
+
+## `provider_unavailable`
+
+**What happened.** The provider could not be reached, or a call that only reads got no answer. By now the library has tried up to three times. The code also appears when the circuit breaker has paused the only provider.
+
+**May money have moved?** No. For a call that changes something, this code means that the request never arrived.
+
+**What to do.** Send the same request again later. With a second provider configured, `create` has already tried it.
+
+## `rate_limited`
+
+**What happened.** The provider answered 429. The library waited and tried again, unless the provider asked for more than 5 seconds.
+
+**May money have moved?** No.
+
+**What to do.** Wait for `retryAfterMs` if it is set, then send the same request. If it happens often, look for a loop that calls `retrieve`.
+
+## `invalid_request`
+
+**What happened.** Something in the request is wrong. The library found it before sending, or the provider refused it with a 4xx answer. Typical causes are a decimal amount, an address without `https://`, a missing customer field, or a refund that is larger than what is left. A card number in any text of the request also ends here.
+
+**May money have moved?** No.
+
+**What to do.** Read `message` and `missing`, correct the request and send it again.
+
+## `unsupported_operation`
+
+**What happened.** This provider cannot do that. Examples are a partial refund with Thawani, `retrieveRefund` with Moyasar, or a currency that the only candidate does not take.
+
+**May money have moved?** No.
+
+**What to do.** Look at `describe(provider)` to see what it can do, then choose another provider or do it in the dashboard.
+
+## `no_route`
+
+**What happened.** No configured provider can take this payment. With a single candidate you get a more exact code instead.
+
+**May money have moved?** No.
+
+**What to do.** Read `attempts`. It has one reason for each provider, such as "does not take KWD". [Routing](/docs/routing) explains the reasons.
+
+## `not_found`
+
+**What happened.** The provider does not know this payment or refund.
+
+**May money have moved?** Not by this call.
+
+**What to do.** Use the id exactly as it was returned, with the provider's name in front. If it is right, check that you use the same environment and the same account. A sandbox payment does not exist in production.
+
+## `idempotency_conflict`
+
+**What happened.** This key was already used for a request with other details.
+
+**May money have moved?** Not by this call. The first call with this key may have succeeded.
+
+**What to do.** For a new attempt, use a new key. If you meant to repeat the first request, find what differs. Often it is a timestamp or a text that changes on each run.
+
+## `configuration_error`
+
+**What happened.** A key is missing or malformed, a provider name is unknown, a test key was used in production, or a policy or a state folder cannot be read.
+
+**May money have moved?** No. Nothing was sent.
+
+**What to do.** Fix what the message names. `npx bridrail-fintech doctor` finds most of these before a customer does.
+
+## `authentication_error`
+
+**What happened.** The provider answered 401 or 403.
+
+**May money have moved?** No.
+
+**What to do.** Correct the credentials. A retry does not help, and the library does not move on to another provider, so this stops all payments through that provider. Alert on it.
+
+## `invalid_webhook`
+
+**What happened.** The webhook's proof does not match its content, or the body is not JSON.
+
+**May money have moved?** No. Nothing in it can be believed.
+
+**What to do.** Ignore the content and answer 401. If genuine webhooks fail, the secret is wrong or something changed the body on the way. See [webhooks](/docs/webhooks).
+
+## `permission_denied`
+
+**What happened.** The caller's grant does not allow this operation, this provider, this reference or this environment, or the grant has expired. Only the gateway, MCP and the command line have grants.
+
+**May money have moved?** No.
+
+**What to do.** Stop. An agent must not look for a way around it. A person can change the policy.
+
+## `limit_exceeded`
+
+**What happened.** The payment is over the caller's limit for one transaction, for the day or for the number of transactions, or the grant has no limit for this currency.
+
+**May money have moved?** No.
+
+**What to do.** Stop. Do not split the payment into smaller ones. A person can raise the limit.
+
+## `approval_required`
+
+**What happened.** The amount is above what this caller may spend alone, or an approval was sent that does not match the request or has expired.
+
+**May money have moved?** No.
+
+**What to do.** Give `approvalRequest` to a person, who signs it with `npx bridrail-fintech approve`. Then send the same request with `approval` set to the token. [Payments by an AI assistant](/docs/agents) describes the steps.
+
+## Codes that only the gateway has
+
+The gateway answers a few failures of HTTP itself with codes of its own: `unauthorized` (401), `origin_not_allowed` (403), `not_found` (404) for an unknown route, `invalid_json` (400), `body_too_large` (413) and `too_many_requests` (429). For all of these, nothing was sent to a provider. `internal_error` (500) has the outcome `unknown`: treat it like `ambiguous_outcome`.
+
+Codes are part of the public interface. New ones may be added in a minor version, so keep a default branch in your code.

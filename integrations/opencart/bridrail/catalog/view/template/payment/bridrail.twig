@@ -1,0 +1,29 @@
+<div class="text-end">
+  <button type="button" id="button-confirm" class="btn btn-primary" data-loading-text="{{ text_loading }}">{{ button_pay }}</button>
+</div>
+<script type="text/javascript"><!--
+$('#button-confirm').on('click', function() {
+    var element = this;
+
+    $.ajax({
+        url: 'index.php?route=extension/bridrail/payment/bridrail.confirm&language={{ language }}',
+        type: 'post',
+        dataType: 'json',
+        beforeSend: function() {
+            $(element).button('loading');
+        },
+        complete: function() {
+            $(element).button('reset');
+        },
+        success: function(json) {
+            if (json['error']) {
+                $('#alert').prepend($('<div class="alert alert-danger alert-dismissible" role="alert"></div>').text(json['error']).append('<button type="button" class="btn-close" data-bs-dismiss="alert"></button>'));
+            }
+
+            if (json['redirect']) {
+                location = json['redirect'];
+            }
+        }
+    });
+});
+//--></script>

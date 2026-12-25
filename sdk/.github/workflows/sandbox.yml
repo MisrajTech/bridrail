@@ -1,0 +1,29 @@
+# Tries a connector against the provider's real sandbox, with test keys kept in this repository's secrets.
+# Put them in an environment called "sandbox", under the names in the connector's documentation, and run this by
+# hand. The report it uploads holds no secrets and is the evidence that registry/research.json asks for.
+name: Provider sandbox
+on:
+  workflow_dispatch:
+    inputs:
+      provider: { description: 'Provider id, such as moyasar', required: true, type: string }
+      currency: { description: 'Currency', default: SAR, type: string }
+permissions: { contents: read }
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    environment: sandbox
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build
+      # Only this step sees the keys. Live ones are refused: the client is in its sandbox environment.
+      - run: |
+          node -e 'const { PROVIDER, SECRETS } = process.env; const prefix = PROVIDER.toUpperCase().replaceAll("-", "_") + "_"; const own = Object.entries(JSON.parse(SECRETS)).filter(([name]) => name.startsWith(prefix)); const { status } = require("node:child_process").spawnSync("node", ["scripts/sandbox.mjs", PROVIDER, "--create-only", "--currency", process.env.CURRENCY], { stdio: "inherit", env: { PATH: process.env.PATH, ...Object.fromEntries(own) } }); process.exit(status ?? 1)'
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          CURRENCY: ${{ inputs.currency }}
+          SECRETS: ${{ toJSON(secrets) }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: 'sandbox-${{ inputs.provider }}', path: docs/verification/*.json, if-no-files-found: ignore }

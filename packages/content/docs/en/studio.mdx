@@ -1,0 +1,67 @@
+---
+title: Design your payment page
+description: Design a payment page in the studio without writing code, then copy the files for your stack. What you can change, what you get, and what is left to do.
+seoTitle: Payment page builder with ready code | Bridrail
+status: Experimental
+sources: [packages/builder/src/design.ts, packages/checkout/README.md, packages/checkout/src/templates.ts, packages/checkout/src/theme.ts, src/registry.ts]
+updated: 2026-12-24
+---
+In the [studio](/studio) you design your payment page by choosing and looking, and it writes the code. You pick a layout, colours, languages and payment providers, and the page beside you changes at once. At the end you copy the files for the technology you use. You need no account, and the studio never asks for a key.
+
+## How it works
+
+1. **Say where you sell.** Choose the country and the currency. The studio offers the providers and the ways to pay that fit, such as mada in Saudi Arabia or KNET in Kuwait.
+2. **Choose a page.** Take one of the eight ready templates, or build a layout of your own from blocks: heading, text, image, amount, items, ways to pay, button, status.
+3. **Make it yours.** Change colours, corners, spacing, font and every sentence, in Arabic and in English. The page you see is made of the real components.
+4. **Press Pay.** The page works with a pretend order, so you see what your customer will see, a refused card included.
+5. **Take the code.** Choose your stack and copy the files, or download them together.
+
+## What you can choose
+
+| Part | Choices |
+| --- | --- |
+| Front end | Next.js, React, Vue, Nuxt, Svelte, Angular or plain HTML |
+| Server | Next.js, Express, Fastify, NestJS, Hono, Node.js, Laravel, Django, FastAPI or Go |
+| Page | One of eight templates, or your own blocks in one or two columns |
+| Where it opens | In the page, as a sheet, at the side or floating |
+| Ways to pay | Their order, rows or tiles or a wallet, instalments, the card on the provider's page or in yours |
+| Look | Light, dark or as the device, theme, colours, corners, spacing, motion, font, currency sign or code |
+| Language | Arabic, English or both, and which one comes first |
+| Action | Pay, order, book, donate, top up or reserve |
+| Money | Take it now, or reserve it and collect it when you ship |
+
+## What you get
+
+- **The files** of the payment page and of the server route behind it, each with one line that says what it is for.
+- **The commands** that install what the files need.
+- **The names of the settings** you have to fill in, such as `MOYASAR_SECRET_KEY`. Only the names. You enter the values on your own server.
+- **A list of what is left for you**, for example connecting your own order table.
+
+If your server is written in PHP, Python or Go, the generated code talks to [the gateway](/docs/gateway), a small server that you run beside it.
+
+## The design is a small text file
+
+Your choices are saved as plain JSON. It holds no key, no customer and no card, so you can put it in Git, send it as a link, or give it to an assistant that continues the work. This is a part of one:
+
+```json
+{
+  "version": 1,
+  "name": "my-checkout",
+  "stack": { "front": "next", "server": "next", "typescript": true },
+  "market": { "country": "SA", "currency": "SAR", "languages": ["ar", "en"], "first": "ar" },
+  "providers": ["moyasar", "tabby"],
+  "mode": "template",
+  "template": "bento-pro",
+  "theme": { "preset": "palm", "accent": "#14573a", "radius": 24 }
+}
+```
+
+Would you rather describe the page in words? [Build your payment page by chat](/docs/mcp-builder) uses the same design file, so you can begin in one and finish in the other.
+
+## Before you sell with it
+
+The studio takes care of the page and of the rules about money in the code it writes. Three things stay with you.
+
+1. **Find the order on your server.** The amount comes from your own database, never from the browser. The generated code has one function for this, and you fill it in.
+2. **Keep the order as paid only when the provider says so.** The route does it for you, with `isPaid` and the webhook. [Checkout components](/docs/checkout) explains each part.
+3. **Make a payment in your provider's sandbox** with your own test keys, on a phone as well. [Going live](/docs/going-live) has the whole list.

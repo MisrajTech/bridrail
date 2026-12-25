@@ -1,0 +1,363 @@
+{
+  "$comment": "Every outside source used, at a fixed revision. `adapted`: code or tables were rewritten from it, and its notice is in THIRD_PARTY_NOTICES.md. `consulted`: read for facts or design; no code taken.",
+  "reviewed": "2026-12-23",
+  "sources": [
+    {
+      "id": "rawasi",
+      "name": "@rawasi/payments",
+      "url": "https://github.com/rawasijs/rawasi",
+      "revision": "39182c53ca543bf88e8f3faa61a4805c4b3cbef7",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 Rawasi contributors"
+    },
+    {
+      "id": "paykernel",
+      "name": "PayKernel",
+      "url": "https://github.com/paykernel/paykernel",
+      "revision": "a7487d959c1a6caf3b56b59f94759cd4323c6de4",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 Abdelrahman Shaheen"
+    },
+    {
+      "id": "iyzipay-node",
+      "name": "iyzipay",
+      "url": "https://github.com/iyzico/iyzipay-node",
+      "revision": "npm:2.0.72",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2016 - iyzico Ödeme Hizmetleri A.Ş. (https://iyzico.com)"
+    },
+    {
+      "id": "checkout-sdk-node",
+      "name": "checkout-sdk-node",
+      "url": "https://github.com/checkout/checkout-sdk-node",
+      "revision": "npm:5.11.1",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2021-2026 Checkout.com"
+    },
+    {
+      "id": "moyasar-php",
+      "name": "moyasar-php",
+      "url": "https://github.com/moyasar/moyasar-php",
+      "revision": "2deb504fd0212e6f92013058a4875060bab0036a",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2021 Moyasar"
+    },
+    {
+      "id": "paymob-skill",
+      "name": "Paymob-AI-Integration-Skill",
+      "url": "https://github.com/PaymobAccept/Paymob-AI-Integration-Skill",
+      "revision": "174b95ac5faca2eaae8a4941e5a1dfc1e1232680",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 Sharky"
+    },
+    {
+      "id": "rs-thawani",
+      "name": "rs-thawani",
+      "url": "https://github.com/ahmed-wahaibi/rs-thawani",
+      "revision": "6506f7cf2c90f20cc9524188b1c507258837f561",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2026 Ahmed Al Wahaibi"
+    },
+    {
+      "id": "thawani-node",
+      "name": "thawani-node",
+      "url": "https://github.com/w7shdev/thawani",
+      "revision": "npm:1.2.0",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2020 Muhannad"
+    },
+    {
+      "id": "active-merchant",
+      "name": "Active Merchant",
+      "url": "https://github.com/activemerchant/active_merchant",
+      "revision": "a0214be588f12b03ca2cf5b6cf989730f5baa227",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2005-2010 Tobias Luetke"
+    },
+    {
+      "id": "connector-service",
+      "name": "Juspay connector-service",
+      "url": "https://github.com/juspay/connector-service",
+      "revision": "452ec7819781ee583f64322ef3bf12e27359520c",
+      "license": "Apache-2.0"
+    },
+    {
+      "id": "hyperswitch",
+      "name": "Hyperswitch",
+      "url": "https://github.com/juspay/hyperswitch",
+      "revision": "b8d0e6fca1fc219941bece9314d09f4d527dfbfd",
+      "license": "Apache-2.0",
+      "copyright": "Copyright 2022-2023 Juspay Technologies Private Limited"
+    },
+    {
+      "id": "litellm",
+      "name": "LiteLLM",
+      "url": "https://github.com/BerriAI/litellm",
+      "revision": "93b2e501424563d759fa8f8b6907e7e08a77432f",
+      "license": "MIT"
+    },
+    {
+      "id": "camel",
+      "name": "Apache Camel",
+      "url": "https://github.com/apache/camel",
+      "revision": "42aa1698b9a5d18f221e99d0efcb8b78bb5c6e9f",
+      "license": "Apache-2.0"
+    },
+    {
+      "id": "mcp-spec",
+      "name": "Model Context Protocol specification",
+      "url": "https://github.com/modelcontextprotocol/modelcontextprotocol",
+      "revision": "fb2bcf7ed6be7c262d60b4323690b08d08b8c1ad",
+      "license": "see repository"
+    },
+    {
+      "id": "arb-laravel",
+      "name": "ARB-Payment-Gateway",
+      "url": "https://github.com/egyjs/ARB-Payment-Gateway",
+      "revision": "7cde8c2a637773618792b0955b9c0c321d188ec6",
+      "license": "MIT",
+      "copyright": "Copyright (c) egyjs"
+    },
+    {
+      "id": "alrajhi-laravel",
+      "name": "alrajhi-payment-gateway",
+      "url": "https://github.com/YacoubAl-hardari/alrajhi-payment-gateway",
+      "revision": "b15de255e060fd4bb2786803593796f09f0c18bf",
+      "license": "MIT",
+      "copyright": "Copyright (c) Yacoub Al-haidari"
+    },
+    {
+      "id": "paylink-docs",
+      "name": "Paylink developer documentation",
+      "url": "https://developer.paylink.sa/",
+      "revision": "doc:2026-12-23",
+      "license": "documentation, read for facts"
+    },
+    {
+      "id": "riyal",
+      "name": "riyal",
+      "url": "https://github.com/pooyagolchian/riyal",
+      "revision": "npm:1.2.1",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2025 Pooya Golchian"
+    },
+    {
+      "id": "dirham",
+      "name": "dirham",
+      "url": "https://github.com/pooyagolchian/dirham",
+      "revision": "npm:1.5.3",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2025 Pooya Golchian"
+    }
+  ],
+  "uses": [
+    {
+      "source": "rawasi",
+      "kind": "adapted",
+      "files": [
+        "src/http.ts"
+      ],
+      "what": "Error classification for provider calls"
+    },
+    {
+      "source": "rawasi",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/moyasar.ts",
+        "src/connectors/tap.ts",
+        "src/connectors/paytabs.ts",
+        "src/connectors/hyperpay.ts",
+        "src/connectors/aps.ts"
+      ],
+      "what": "Status maps, signature construction, webhook confirmation and regional hosts"
+    },
+    {
+      "source": "paykernel",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/tap.ts",
+        "src/connectors/myfatoorah.ts",
+        "src/connectors/paymob.ts"
+      ],
+      "what": "Authorize, capture and void for Tap; hosts, request bodies and Webhook V2 signing for MyFatoorah; inquiry and follow-up endpoints for Paymob"
+    },
+    {
+      "source": "iyzipay-node",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/iyzico.ts"
+      ],
+      "what": "IYZWSv2 request signing and endpoint paths"
+    },
+    {
+      "source": "checkout-sdk-node",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/checkout.ts"
+      ],
+      "what": "Endpoint paths, key formats and subdomain rules"
+    },
+    {
+      "source": "connector-service",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/checkout.ts"
+      ],
+      "what": "Webhook event names, idempotency header and status names"
+    },
+    {
+      "source": "connector-service",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/noon.ts"
+      ],
+      "what": "Order statuses, credential header, follow-up operations, not-found code and webhook signature. Its card request was not taken"
+    },
+    {
+      "source": "rawasi",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/tabby.ts",
+        "src/connectors/tamara.ts"
+      ],
+      "what": "Session requests, regional hosts, status meaning and notification token. Capturing while looking up was not taken"
+    },
+    {
+      "source": "connector-service",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/tamara.ts"
+      ],
+      "what": "Order and refund statuses, cancel and refund requests"
+    },
+    {
+      "source": "active-merchant",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/hyperpay.ts"
+      ],
+      "what": "Payment types and success codes for OPPWA follow-ups"
+    },
+    {
+      "source": "rs-thawani",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/thawani.ts"
+      ],
+      "what": "Refund rules, status spellings and webhook event names"
+    },
+    {
+      "source": "thawani-node",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/thawani.ts"
+      ],
+      "what": "Endpoint paths"
+    },
+    {
+      "source": "paymob-skill",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/paymob.ts"
+      ],
+      "what": "Signed field order, regions and Intention API fields"
+    },
+    {
+      "source": "moyasar-php",
+      "kind": "consulted",
+      "files": [
+        "src/connectors/moyasar.ts"
+      ],
+      "what": "Invoice and payment operations"
+    },
+    {
+      "source": "hyperswitch",
+      "kind": "consulted",
+      "files": [
+        "src/connectors/hyperpay.ts"
+      ],
+      "what": "AES-GCM webhook of the aci connector"
+    },
+    {
+      "source": "litellm",
+      "kind": "consulted",
+      "files": [
+        "src/client.ts",
+        "src/registry.ts"
+      ],
+      "what": "Provider prefixes in ids, lazy registry, cooldowns"
+    },
+    {
+      "source": "camel",
+      "kind": "consulted",
+      "files": [
+        "src/idempotency.ts"
+      ],
+      "what": "Claim, confirm, remove: the IdempotentRepository contract"
+    },
+    {
+      "source": "mcp-spec",
+      "kind": "consulted",
+      "files": [
+        "src/mcp.ts"
+      ],
+      "what": "Protocol revision 2026-07-28 and the handshake of the revisions before it. No code taken"
+    },
+    {
+      "source": "rawasi",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/geidea.ts"
+      ],
+      "what": "Hosts, signed fields, order inquiry, refund and statuses for Geidea"
+    },
+    {
+      "source": "rawasi",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/clickpay.ts"
+      ],
+      "what": "Through the PayTabs connector, whose API ClickPay runs"
+    },
+    {
+      "source": "arb-laravel",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/alrajhi.ts"
+      ],
+      "what": "Encryption, request fields, page address and refund"
+    },
+    {
+      "source": "alrajhi-laravel",
+      "kind": "adapted",
+      "files": [
+        "src/connectors/alrajhi.ts"
+      ],
+      "what": "Inquiry by tracking number, result names, notification shape and its answer"
+    },
+    {
+      "source": "paylink-docs",
+      "kind": "consulted",
+      "files": [
+        "src/connectors/paylink.ts"
+      ],
+      "what": "Endpoints, fields, statuses and webhook headers. No open-source client with a licence was found to reuse"
+    },
+    {
+      "source": "riyal",
+      "kind": "adapted",
+      "files": [
+        "packages/checkout/src/currency.ts"
+      ],
+      "what": "Outline of the currency sign, compared with the Saudi Central Bank's own image on 2026-12-23: the same but for the smoothing of its edges"
+    },
+    {
+      "source": "dirham",
+      "kind": "adapted",
+      "files": [
+        "packages/checkout/src/currency.ts"
+      ],
+      "what": "Outline of the currency sign, compared by eye with the published shape"
+    }
+  ]
+}

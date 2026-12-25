@@ -1,0 +1,143 @@
+---
+title: الاسترداد
+description: يعود المال عبر المزوّد الذي أخذه. يحتاج كل استرداد إلى مفتاح منع تكرار، والحالة pending لا تعني أن المال رجع.
+seoTitle: استرداد المدفوعات دون ردّ المبلغ مرتين | Bridrail
+status: Available
+sources: [src/client.ts, src/engine.ts, docs/providers.md, src/connectors/myfatoorah.ts, src/connectors/moyasar.ts, src/connectors/thawani.ts]
+updated: 2026-12-24
+---
+اخصم من عميل مرتين وسيتصل بك. ردّ إليه المبلغ مرتين ولن يتصل أحد. لهذا يستحق الاسترداد الكود الأشد حرصًا. الاسترداد هنا استدعاء واحد، `payments.refund({ paymentId, amount, idempotencyKey })`، يعيد المال عبر المزوّد الذي أخذه. لا تذكر `amount` إذا أردت ردّ كل ما تبقى. ومرّر `idempotencyKey` دائمًا، لأن معظم المزوّدين لا ينتبهون إلى الاسترداد المكرر، فيدفعون للعميل مرتين.
+
+```js file=refund.mjs run
+import { Payments, isPaymentError } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const { id: paymentId } = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1010', idempotencyKey: 'order-1010' });
+
+const refund = await payments.refund({ paymentId, amount: 5000, reason: 'One item returned', idempotencyKey: 'order-1010/refund-1' });
+console.log(refund.status, refund.amount, refund.currency);
+
+// The same key again is the same refund, not a second one.
+const repeated = await payments.refund({ paymentId, amount: 5000, reason: 'One item returned', idempotencyKey: 'order-1010/refund-1' });
+console.log('same refund:', repeated.id === refund.id);
+
+try {
+  await payments.refund({ paymentId, amount: 15001, idempotencyKey: 'order-1010/refund-2' });
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code, '-', error.message);
+}
+```
+
+```text
+succeeded 5000 SAR
+same refund: true
+invalid_request - 5000 SAR of this payment was already returned, and 15001 more would be over the 15000 that was paid
+```
+
+## خمسة فحوص قبل أن يتحرك المال
+
+تقرأ الحزمة العملية من المزوّد أولًا، وترفض الاسترداد دون إرساله إذا:
+
+- لم تكن حالة العملية `succeeded` أو `partially_refunded` (العملية التي حالتها `authorized` يُلغى حجزها)؛
+- كانت حالتها `unknown`؛
+- كانت العملة التي مررتها غير عملة العملية؛
+- كان المبلغ أكبر مما تبقى، بعد حساب كل ما رُدّ من قبل؛
+- كان المبلغ جزءًا فقط والمزوّد لا يردّ إلا المبلغ كاملًا.
+
+<Warning>
+يكتمل هذا الحساب بشيئين: [مخزن دائم](/docs/idempotency)، وتسجيل كل استرداد مع الطلب عندك. لا تستطيع الحزمة أن تعرف استردادًا نفّذه أحد من لوحة تحكم <bdi>iyzico</bdi> أو <bdi>Thawani</bdi> أو مصرف الراجحي، ولا استردادًا ضاع مع الذاكرة عند إعادة التشغيل.
+</Warning>
+
+## مجموع واحد لكل عملية
+
+قبل إرسال أي استرداد يُكتب مبلغه في مجموع واحد لتلك العملية. ولا يهم من يطلبه: تطبيقك، أو شخص في سطر الأوامر، أو مساعد ذكي، ولا بأي معرّف من معرّفي العملية. فلا يتجاوز ما يُردّ كله المبلغ المدفوع أبدًا.
+
+| ما آل إليه الاسترداد | في المجموع |
+| --- | --- |
+| قبله المزوّد | يُحسب مردودًا |
+| رفضه المزوّد، أو تعذّر الوصول إليه | يُحذف من جديد |
+| لا جواب واضح | يُحسب مردودًا حتى ينظر فيه شخص |
+| نُفّذ من لوحة تحكم المزوّد | يُضاف حين يصل إشعاره |
+
+يُحفظ المجموع 400 يوم في المخزن `store`. أما مع ذاكرة التطبيق وحدها فيضيع عند إعادة التشغيل.
+
+ويختلف المزوّدون فيما يُظهرونه على العملية المستردة:
+
+| ما يُظهره المزوّد نفسه بعد الاسترداد | المزوّدون |
+| --- | --- |
+| يتغير المبلغ المردود والحالة | <bdi>Moyasar</bdi>، <bdi>Checkout.com</bdi>، <bdi>Paymob</bdi>، <bdi>Amazon Payment Services</bdi>، <bdi>Geidea</bdi>، <bdi>noon</bdi>، <bdi>Tabby</bdi>، <bdi>Tamara</bdi> |
+| تتغير الحالة فقط، وبعد الاسترداد الكامل | <bdi>Tap</bdi>، <bdi>Paylink</bdi> |
+| لا يتغير شيء، وتبقى `succeeded` | <bdi>PayTabs</bdi>، <bdi>ClickPay</bdi>، <bdi>HyperPay</bdi>، <bdi>iyzico</bdi>، <bdi>MyFatoorah</bdi>، <bdi>Thawani</bdi>، مصرف الراجحي |
+
+ولا تحتاج إلى حفظ هذا الجدول. تضيف `retrieve` والإشعارات ما في المجموع أعلاه، فتصبح الحالة `partially_refunded` أو `refunded`، وتعطي `isPaid(payment, order)` القيمة `false`. ويهمّ المخزن الدائم أكثر ما يهمّ مع السبعة في السطر الأخير: بدونه ترى مهمة تسأل بعد أسبوع طلبًا مدفوعًا، وقد تشحن بضاعة رددت ثمنها.
+
+## «قيد التنفيذ» ليست «تم»
+
+| `refund.status` | المعنى |
+| --- | --- |
+| `succeeded` | أكّده المزوّد |
+| `pending` | قبله المزوّد وسيكمله لاحقًا |
+| `failed` | رُفض، ولم يرجع إلى العميل شيء |
+| `unknown` | لا يمكن قراءة جواب المزوّد بأمان. افحص قبل أي خطوة أخرى |
+
+تجيب <bdi>MyFatoorah</bdi> دائمًا بـ `pending` أولًا. ومع كل استرداد معلّق انتظر إشعارًا من نوع `refund.*`، أو اسأل:
+
+```js
+const current = await payments.retrieveRefund({ id: refund.id, paymentId: refund.paymentId });
+```
+
+تعمل `retrieveRefund` مع <bdi>Tap</bdi> و<bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>MyFatoorah</bdi> و<bdi>Paymob</bdi> و<bdi>Checkout.com</bdi> و<bdi>Thawani</bdi> و<bdi>noon</bdi> و<bdi>Tabby</bdi>. ومع البقية ترمي `unsupported_operation`، فاقرأ العملية نفسها من جديد أو انظر في لوحة التحكم.
+
+قل للعميل إن الاسترداد نُفّذ، ولا تقل إن المال وصل. مدة ظهوره في حسابه يحددها بنكه.
+
+## ما يستطيعه كل مزوّد
+
+| | المزوّدون |
+| --- | --- |
+| كامل وجزئي | <bdi>Moyasar</bdi>، <bdi>Tap</bdi>، <bdi>PayTabs</bdi>، <bdi>ClickPay</bdi>، <bdi>HyperPay</bdi>، <bdi>MyFatoorah</bdi>، <bdi>Paymob</bdi>، <bdi>Checkout.com</bdi>، <bdi>iyzico</bdi>، <bdi>Amazon Payment Services</bdi>، <bdi>noon</bdi>، <bdi>Tabby</bdi>، <bdi>Tamara</bdi>، <bdi>Geidea</bdi> |
+| كامل فقط | <bdi>Thawani</bdi>، مصرف الراجحي |
+| ليس عبر الحزمة | <bdi>Paylink</bdi>، من لوحة تحكمها |
+
+ردّ مبلغ عملية اختبار في بيئة كل مزوّد قبل أن تتيح الاسترداد لعملائك. هذه أسرع طريقة لتعرف أي سطر من هذا الجدول يسمح به حسابك أنت.
+
+## الاسترداد نفسه من جديد، أم استرداد ثانٍ؟
+
+المفتاح نفسه يعيد الاسترداد نفسه مدة 24 ساعة. بعدها تكون الحزمة قد نسيت المفتاح، ومعظم المزوّدين سيدفعون للعميل مرة ثانية، فراجع سجلك قبل أن ترسل استردادًا قديمًا من جديد. أما الاسترداد الثاني للطلب نفسه، ولو كان بالمبلغ نفسه، فيحتاج إلى مفتاح خاص به:
+
+| الاسترداد | المفتاح |
+| --- | --- |
+| رجع الصنف الأول | `order-1010/refund-1` |
+| رجع الصنف الثاني | `order-1010/refund-2` |
+
+سجّل الاسترداد ورقمه قبل الاستدعاء. فإذا توقف التطبيق، وجد التشغيل التالي الرقم واستخدم المفتاح نفسه. **لا يحميك هذا إلا مع [مخزن دائم](/docs/idempotency).** المخزن الافتراضي هو الذاكرة، وبعد إعادة التشغيل يكون قد نسي المفتاح والمجموع، فيرسل الاستدعاء نفسه استردادًا ثانيًا. وإذا لم يكن عندك مخزن دائم، فاعتبر كل استرداد وجدته غير مكتمل مجهول النتيجة، واتبع القسم التالي.
+
+لا تميّز بين استردادين بـ `refund.id` وحده. بعض المزوّدين ليس عندهم معرّف مستقل للاسترداد، فقد يحمل استردادان لعملية واحدة المعرّف نفسه. الاسم الآمن هو الرقم الذي وضعته أنت.
+
+## إذا ضاع الجواب
+
+ضياع جواب الاسترداد يرمي `ambiguous_outcome`، وربما رجع المال فعلًا. لذلك تحسبه الحزمة مردودًا حتى يُعرف ما حدث، وترفض أي استرداد آخر يتجاوز المبلغ المدفوع. لا تكرر الاسترداد بمفتاح جديد. افعل هذا:
+
+1. اقرأ العملية بـ `retrieve`. إذا زاد `amountRefunded` بمقدار المبلغ، أو أصبحت الحالة `refunded`، فقد تم الاسترداد. وإذا لم يتغير شيء، فانتظر بضع دقائق واقرأها من جديد، فربما كان الاسترداد ما زال في الطريق. وحتى عندئذ لا يعني ذلك شيئًا إلا مع المجموعة الأولى في الجدول أعلاه.
+2. انظر في لوحة تحكم المزوّد. ومع كل مزوّد خارج المجموعة الأولى لا توجد طريقة غيرها لتعرف أن شيئًا لم يحدث.
+3. سجّل ما وجدته. وإذا تأكدت أن الاسترداد لم يحدث، فقل ذلك للحزمة ثم أرسله من جديد بمفتاح جديد:
+
+```js
+await payments.resolveRefund({ paymentId, happened: false }); // or true, when the money did go back
+```
+
+وفي سطر الأوامر الأمر نفسه هو `npx bridrail-fintech resolve-refund <payment id> --happened no`، مع مجلد `--state` الخاص بالبوابة.
+
+وفي صفحة [منع الخصم مرتين](/docs/unknown-outcomes) مثال لهذه الحالة تستطيع تشغيله.
+
+## إلغاء الحجز أم الاسترداد
+
+الحجز (`authorized`) يُلغى بـ `void`، ولا يُردّ شيء لأن شيئًا لم يُؤخذ. والمبلغ الذي أُخذ يُردّ بـ `refund`. تستطيع <bdi>Moyasar</bdi> وبعض غيرها إلغاء عملية مدفوعة خلال وقت قصير، لكن `refund` يصلح في الحالتين.
+
+## بعد تغيير المزوّد
+
+يذهب الاسترداد دائمًا إلى المزوّد الذي أخذ المال. أبقِ بيانات الدخول للمزوّد القديم إلى أن تنتهي مدة آخر استرداد ممكن عنده، حتى لو كانت كل العمليات الجديدة تذهب إلى غيره.
+
+## أي معرّف تمرّر
+
+مرّر `payment.id`، أو `payment.transactionId` إن وُجد. ومع <bdi>HyperPay</bdi> احفظ `transactionId` فور نجاح العملية، لأن الاستعلام بمعرّف صفحة الدفع عندها متاح لوقت محدود فقط.

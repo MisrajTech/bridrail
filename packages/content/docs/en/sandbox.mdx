@@ -1,0 +1,47 @@
+---
+title: Rehearse a payment
+description: Play the shop, the customer and the bank in your browser. Make a whole payment, break it on purpose, and see what your server would see.
+seoTitle: Payment sandbox, rehearse a full payment online | Bridrail
+status: Available
+sources: [src/testing/simulator.ts, src/web.ts, src/payment.ts, docs/safety.md]
+updated: 2026-12-24
+---
+In the [sandbox](/sandbox) you make a whole payment in your browser, without an account and without money. You are the shop that sells, the customer who pays and the bank that agrees or refuses. On one side you see the customer's phone. On the other you see your server: every call it makes, every message it receives, and the moment the order ships.
+
+## Your first rehearsal
+
+1. **Choose a provider, a currency and an amount.** For example Moyasar, Saudi riyals and SAR 150.00.
+2. **Press Pay in the shop.** The shop creates the payment, and the practice provider opens its payment page on the phone. Twelve providers are played here.
+3. **Pay as the customer.** Use a test card from the page. Some cards make the bank ask for a code, as 3-D Secure does, and some are refused.
+4. **Watch your server.** The provider sends a webhook, Bridrail checks that it is genuine, asks for the payment and compares the amount with the order.
+5. **See the order ship.** Once, and only after the provider has confirmed the payment.
+
+## Then make it go wrong
+
+A payment that works teaches you little. These cases are the reason the sandbox exists.
+
+| Case | What to look for |
+| --- | --- |
+| The provider is down | Nothing was sent, so it is safe to try again |
+| The answer is lost | The order waits. Nobody pays a second time until you know |
+| The webhook comes twice | The second one is recognised, and the order ships once |
+| The webhook is late, or never comes | Asking the provider settles the order without it |
+| Somebody sends a forged webhook | It is refused before your code runs |
+| The customer closes the phone | The order is still marked as paid, because the provider told your server |
+| Your server restarts | Compare a store in memory, which forgets, with one that lasts |
+
+After a successful payment you can refund a part of it, refund the rest, or collect an amount that was only reserved.
+
+## What it shows, and what it cannot
+
+The code that decides is the real SDK. The providers and the bank are played by us, from the providers' own documentation. So the sandbox shows that the logic is right and lets you see it. It cannot show that a provider accepts your account.
+
+That is why there are three places to practise, and each has its own job.
+
+| Place | What it is for |
+| --- | --- |
+| The [sandbox](/sandbox) in the browser | Understanding a payment, and showing it to your team |
+| [Tests on your computer](/docs/testing) | Checking the code of your own shop, every time you change it |
+| Your provider's own sandbox | Proving that your account and your keys work. It is the last step before real money |
+
+To try a single request instead of a whole payment, open the [interactive API](/api). And to have the same practice providers beside your own shop, run `npx bridrail-fintech sandbox` on your computer. [Testing and sandbox](/docs/testing) explains it.

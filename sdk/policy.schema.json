@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Bridrail policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "grants"
+  ],
+  "description": "Who may do what through the gateway, the MCP server and the command line.",
+  "properties": {
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "allow"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,60}$",
+            "description": "Appears in the audit log."
+          },
+          "keyHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the gateway key. Made by `bridrail-fintech grant-key`."
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "discover",
+                "simulate",
+                "read",
+                "list_providers",
+                "describe_provider",
+                "check_configuration",
+                "simulate_payment",
+                "simulate_change",
+                "create_payment",
+                "get_payment",
+                "find_payment",
+                "capture_payment",
+                "void_payment",
+                "refund_payment",
+                "get_refund",
+                "charge_saved_card",
+                "reconcile_payments"
+              ]
+            },
+            "description": "Stages, and one by one the operations that move money."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "All configured providers when left out."
+          },
+          "referencePrefix": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Only payments whose reference starts with this."
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "perTransaction",
+                "perDay",
+                "countPerDay"
+              ],
+              "properties": {
+                "perTransaction": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "perDay": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "countPerDay": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "description": "By currency, in minor units. A currency that is not listed cannot be used."
+          },
+          "approvalAbove": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "By currency: above this amount a person has to approve. 0 means every time."
+          },
+          "production": {
+            "type": "boolean",
+            "description": "Allows real money. Default false."
+          },
+          "expiresAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T",
+            "description": "ISO 8601."
+          }
+        }
+      }
+    },
+    "approvers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "publicKey"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "publicKey": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Made by `bridrail-fintech approval-key`."
+          }
+        }
+      }
+    }
+  }
+}

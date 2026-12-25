@@ -1,0 +1,72 @@
+---
+title: Core concepts
+description: Seven ideas carry the whole library. Provider and connector, payment, reference, next action, status, outcome and idempotency key.
+seoTitle: Payment API concepts every developer meets | Bridrail
+status: Available
+sources: [src/types.ts, src/client.ts, src/errors.ts, src/registry.ts]
+updated: 2026-12-24
+---
+Ask three payment providers for their word for "paid" and you get three words. This library has one word for each idea, and seven ideas explain almost everything in it: the provider and its connector, the payment, your reference, the next action, the status, the outcome of a failure, and the idempotency key. Learn them once, and the code and these pages use the same names throughout.
+
+## Provider and connector
+
+A **provider** is the company that takes the money, such as Moyasar or Tap. You have a contract and keys with it. A **connector** is the file in this library that speaks to that provider. Everything specific to one provider lives in its connector. Your code talks to a `Payments` client, and the client talks to the connector.
+
+There are 17 connectors, all <Status value="Experimental" />, and one offline provider called `mock`.
+
+## Payment
+
+`create` returns a payment, and `retrieve` returns the same shape with what the provider says now.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The provider's own id with the provider's name in front, such as `tap:chg_123`. Store it exactly as it is |
+| `status` | One of eleven words. Only `succeeded` means that the money was taken |
+| `amount`, `currency` | Whole minor units, and an ISO 4217 code |
+| `reference` | Your order number |
+| `nextAction` | What the customer has to do, when there is something to do |
+| `transactionId` | The provider's id for the movement of money, once there is one |
+| `amountRefunded` | How much went back, where the provider reports it |
+| `failure` | Why it failed: a code, a reason and a message |
+| `raw` | The provider's answer as it arrived. It is hidden from `console.log` and `JSON.stringify` |
+
+The provider's name in the id does quiet work. A payment that was made with Tap can be read and refunded after you move new payments to Moyasar, as long as Tap stays configured. You need no table that maps payments to providers, because each id carries its own address.
+
+## Reference
+
+The **reference** is your order or invoice number, from 1 to 100 characters. The provider returns it with the payment, so it is what you match webhooks on. Do not put personal data in it, because it appears in logs and in the provider's dashboard.
+
+Some providers accept less. Amazon Payment Services takes at most 31 letters, digits, dots, dashes and underscores, and PayTabs and ClickPay take at most 64 characters.
+
+## Next action
+
+After `create`, the customer has to do something, and there are three kinds of it.
+
+| Type | What you do |
+| --- | --- |
+| `redirect` | Send the browser to `nextAction.url` |
+| `form` | Post `nextAction.fields` as hidden inputs to `nextAction.url`, from the customer's browser |
+| `widget` | Load the provider's card form into your page from `nextAction.scriptUrl` |
+
+Most providers use `redirect`. Amazon Payment Services uses `form`, and HyperPay uses `widget`. Handle all three now, and changing provider later is a change of configuration. The [checkout components](/docs/checkout) already do.
+
+## Status
+
+The status describes the payment, not your request. `requires_action` waits for the customer, `processing` waits for the provider, `authorized` means that money is reserved, and `succeeded` means that it was taken. `unknown` means that the provider said something the connector cannot read safely. Treat it as "do not fulfil and do not charge again". [Payment lifecycle](/docs/lifecycle) has the full table.
+
+## Outcome
+
+When a call fails, it throws a `PaymentError`. Its most important field is `outcome`, which has two values.
+
+- `not_processed`: the provider did not act on this request.
+- `unknown`: the provider may have acted on it.
+
+The `code` says what went wrong. The `outcome` says whether money may have moved. The library decides on retries and on failover from the second alone, and your code should too. A shop that reads only the message has to guess; a shop that reads `outcome` does not.
+
+## Idempotency key
+
+An **idempotency key** is a text that names one attempt. A second call with the same key returns the first result instead of making a second payment. Build it from something that stays the same when your code runs twice, such as the order number and the number of the attempt. A random key made just before the call protects nothing. [Idempotency](/docs/idempotency) has the details.
+
+## Environment
+
+A client works in the `sandbox` or in `production`. The default is `sandbox`, so taking real money is always something you asked for. Where a provider's key shows whether it is a test key, the library refuses a test key in production and a live key in the sandbox. With some providers the key does not show it. [Configuration](/docs/configuration) lists them.

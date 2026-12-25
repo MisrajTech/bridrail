@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="payment_transaction_form" model="ir.ui.view">
+        <field name="name">Bridrail Transaction Form</field>
+        <field name="model">payment.transaction</field>
+        <field name="inherit_id" ref="payment.payment_transaction_form"/>
+        <field name="arch" type="xml">
+            <header position="inside">
+                <button string="I looked in the provider's dashboard: no money moved" type="object" name="action_bridrail_release" invisible="bridrail_doubt != 'lost'" confirm="Only say so if you have looked. The customer can pay again afterwards."/>
+            </header>
+            <field name="provider_reference" position="after">
+                <field name="bridrail_doubt" invisible="not bridrail_doubt"/>
+            </field>
+        </field>
+    </record>
+</odoo>

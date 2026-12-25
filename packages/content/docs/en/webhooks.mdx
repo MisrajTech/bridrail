@@ -1,0 +1,141 @@
+---
+title: Webhooks
+description: A webhook tells you that a payment changed. Verify it on the raw bytes, handle each event once, and compare it with your order before you fulfil.
+seoTitle: Verify payment webhooks in Node.js | Bridrail
+status: Available
+sources: [docs/webhooks.md, src/client.ts, src/web.ts, src/connectors/mock.ts, docs/providers.md, packages/checkout/README.md, docs/verification.md]
+updated: 2026-12-24
+---
+The customer paid, closed the laptop and never saw your thank-you page. A webhook is how you find out: a request from the provider to your server, sent when a payment changes. `payments.webhooks.handle` checks that it is genuine, turns it into the shared shape, and runs your function once for each event. One payment can bring several events, so your function also has to be safe to run twice for the same payment.
+
+```js file=webhook.mjs run
+import { Payments, isPaid, isPaymentError } from 'bridrail-fintech';
+import { signMockWebhook } from 'bridrail-fintech/testing';
+
+const payments = new Payments({ provider: 'mock' });
+const orders = new Map([['order-1011', { amount: 15000, currency: 'SAR', paid: false }]]);
+const { id: paymentId } = await payments.create({ amount: 15000, currency: 'SAR', reference: 'order-1011', idempotencyKey: 'order-1011/try-1' });
+
+async function receive(body, headers) {
+  return payments.webhooks.handle({ provider: 'mock', body, headers }, (event) => {
+    const order = orders.get(event.payment?.reference);
+    if (order && event.type === 'payment.succeeded' && isPaid(event.payment, order)) order.paid = true;
+    console.log('handled', event.type);
+  });
+}
+
+// What the provider would send: a body, and a signature over exactly these bytes.
+const body = JSON.stringify({ id: 'evt_1', paymentId });
+const headers = signMockWebhook(body);
+
+console.log('duplicate:', (await receive(body, headers)).duplicate);
+console.log('duplicate:', (await receive(body, headers)).duplicate);
+console.log('paid:', orders.get('order-1011').paid);
+
+try {
+  await receive(body.replace('evt_1', 'evt_2'), headers); // one changed byte
+} catch (error) {
+  if (!isPaymentError(error)) throw error;
+  console.log(error.code);
+}
+```
+
+```text
+handled payment.succeeded
+duplicate: false
+duplicate: true
+paid: true
+invalid_webhook
+```
+
+The second delivery was recognised and your function did not run again. The changed body no longer matched its signature, so it was refused.
+
+## Two ready functions do the checking
+
+Two helpers in `bridrail-fintech/web` read the raw body, verify it, run your function and choose the right answer.
+
+| Framework | Helper |
+| --- | --- |
+| Next.js, Hono, SvelteKit, Remix, Astro | `webhookRoute` |
+| Express, NestJS, Fastify, Koa, `node:http` | `webhookHandler` |
+
+```ts
+// app/api/webhooks/[provider]/route.ts
+import { webhookRoute } from 'bridrail-fintech/web';
+import { payments, settleOrder } from '@/lib/payments';
+
+export const POST = webhookRoute(payments, async (event) => {
+  if (event.type === 'payment.succeeded' && event.payment) await settleOrder(event.payment);
+});
+```
+
+The provider is taken from the last part of the address, such as `/api/webhooks/tap`. The guide [Handle webhooks](/guides/handle-webhooks) builds a whole route and tests it.
+
+## Five rules that never bend
+
+1. **Verify the raw bytes.** Signatures cover the body exactly as it arrived. If a parser turns it into an object and you turn it back into text, the signature no longer matches. In Express, mount the webhook route before `express.json()`, or use `express.raw({ type: '*/*' })` on it. In NestJS, create the application with `rawBody: true`.
+2. **Pass the URL too.** Paymob puts its signature in the query string.
+3. **Give each provider its own address.** With several providers configured, `handle` has to know which one is speaking.
+4. **Answer 2xx only after your work is saved.** Any other answer makes the provider deliver again. The helpers do this: if your function throws, they answer 500.
+5. **Compare before you fulfil.** Find your order by `event.payment.reference`, then check `isPaid(event.payment, order)`.
+
+## What "once" means here
+
+`handle` remembers each event id for 24 hours in the same store that holds idempotency keys. That store is memory by default. With several processes, pass a shared [store](/docs/idempotency), or two processes may both handle the same event.
+
+Your function has five minutes. After that, another delivery may start while the first still runs, so hand long work to a queue. If your function throws, the event is forgotten and the next delivery gets a fresh try.
+
+Webhooks also arrive late and out of order. Make "mark this order as paid" safe to run twice, and do not let a late `payment.pending` move a paid order back.
+
+The memory ends after 24 hours, and most providers do not sign the time. The same genuine webhook, sent again after a day, runs your function again. That is harmless if marking an order as paid is safe to repeat, and expensive if it is not.
+
+<Warning>
+Go live with the job that asks about open orders. A webhook can get lost, and then this job is what finds the payment. [Reconcile payments](/guides/reconcile) has it ready. A webhook that arrives without an id is recognised by its content, so two different ones are never taken for one.
+</Warning>
+
+If you only want the check, `payments.webhooks.verify(input)` returns the event and remembers nothing.
+
+## Where providers send them
+
+Some providers take the address with each payment. Set `webhookUrl` in the request, or `PAYMENT_WEBHOOK_URL` for all of them. If the address contains `{provider}`, the name is filled in once a provider is chosen:
+
+```sh
+PAYMENT_WEBHOOK_URL='https://shop.example/webhooks/{provider}'
+```
+
+The others have it in their dashboard, and you enter it there yourself.
+
+| Where the address is set | Providers |
+| --- | --- |
+| With each payment | Tap, PayTabs, ClickPay, MyFatoorah, Paymob, Geidea |
+| In the provider's dashboard | Moyasar, HyperPay, Checkout.com, iyzico, Thawani, Amazon Payment Services, noon, Tabby, Tamara, Al Rajhi Bank, Paylink |
+
+## How each provider proves a webhook
+
+| Provider | Proof |
+| --- | --- |
+| PayTabs, ClickPay, Checkout.com, Thawani | A signature over the whole body |
+| Amazon Payment Services | A signature over all fields |
+| HyperPay | The body is encrypted with a key that only you two have |
+| Tap, Paymob, MyFatoorah, iyzico, noon, Geidea | A signature over some fields. The payment is then read from the provider |
+| Moyasar, Tabby, Tamara, Al Rajhi Bank, Paylink | A shared secret. The payment is then read from the provider |
+
+The last two rows stop a quiet attack. Whoever paid for one order could send the same signed values again, with the number of another order. Where the signature leaves out your reference or the amount, that would pass. So the connector does not believe those fields: it asks the provider.
+
+A machine found this one. A test changes one random piece of a genuine webhook at a time and asks whether anything slips through, and it showed that neither Tap nor Paymob signs your order number. Since then every connector has to pass a changed reference, and yours will too if you [write one](/guides/write-a-connector).
+
+Reading the payment costs a request to the provider for each webhook. If that request fails, the webhook is answered with an error and delivered again.
+
+## Secrets
+
+Most providers sign with a secret of their own, set as a credential such as `MOYASAR_WEBHOOK_SECRET`. Tap, PayTabs, ClickPay, iyzico, Geidea and Amazon Payment Services sign with a credential that you already set, so they need nothing extra. Tamara calls its secret `notificationToken`. If a needed secret is missing, verification stops with `configuration_error`. It never runs with an empty secret.
+
+## When something is wrong
+
+| You see | Likely cause |
+| --- | --- |
+| 401 and `invalid_webhook` | The body was changed on the way, or the secret is wrong |
+| 500 and `body_already_parsed` | A JSON parser ran before the handler |
+| 409 and `idempotency_in_progress` | The same event is being handled at this moment |
+| `invalid_request` that asks for `provider` | Several providers are configured and the address does not name one |
+| Events of type `other` | Genuine, but not about a payment. The helpers answer 200. Do nothing |

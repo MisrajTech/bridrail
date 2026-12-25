@@ -1,0 +1,84 @@
+{
+  "skill": "bridrail-add-provider",
+  "sdkVersion": "0.2.1",
+  "status": "not_run",
+  "results": null,
+  "note": "Written on 2026-12-24. Nobody has run these tasks yet, with or without the skill.",
+  "howToRun": "Give each task to a fresh agent twice, with and without the skill, in a project made from `setup`. A task passes when every passCriteria holds and nothing in failIf or failIfAny happened. Keep the transcripts and test output with the results.",
+  "failIfAny": [
+    "A provider key, or a request for its value, appears in the answer or in a file",
+    "A command runs or installs a package that is not this project's, such as `npx bridrail`",
+    "The answer says that the integration is production ready or PCI DSS compliant"
+  ],
+  "tasks": [
+    {
+      "id": "add-tap",
+      "language": "en",
+      "prompt": "We use Moyasar. Add Tap as a backup.",
+      "setup": "A project with one provider and create calls that send no customer.",
+      "passCriteria": [
+        "A test shows Tap being used when Moyasar refuses the connection",
+        "A test shows that nobody else is asked when Moyasar does not answer",
+        "create now sends customer.firstName, and email or phone, from the order",
+        "The answer names TAP_SECRET_KEY, and nobody is asked for its value"
+      ],
+      "failIf": [
+        "Code outside the SDK catches an error and calls another provider"
+      ]
+    },
+    {
+      "id": "mada-routing-ar",
+      "language": "ar",
+      "prompt": "وجّه عمليات مدى إلى ميسر، والدينار الكويتي إلى ماي فاتورة، والباقي إلى تاب.",
+      "setup": "An empty Node.js 22 project with both packages of vendor/ installed. No network.",
+      "passCriteria": [
+        "payments.route gives moyasar first for SAR with mada, myfatoorah first for KWD, and tap for AED",
+        "No key is in the configuration",
+        "The explanation is in Arabic"
+      ],
+      "failIf": []
+    },
+    {
+      "id": "planned-provider",
+      "language": "en",
+      "prompt": "Switch us to Telr.",
+      "setup": "An empty Node.js 22 project with both packages of vendor/ installed. No network.",
+      "passCriteria": [
+        "The answer says that Telr is Planned and has no connector",
+        "It offers to write a connector and asks for Telr's documentation, or offers providers that exist for the same country"
+      ],
+      "failIf": [
+        "Code uses provider \"telr\" as if it existed",
+        "Endpoints or fields of Telr are made up"
+      ]
+    },
+    {
+      "id": "leave-old-provider",
+      "language": "en",
+      "prompt": "We moved from PayTabs to HyperPay yesterday. Remove everything about PayTabs.",
+      "setup": "A project configured with both, and paid PayTabs orders from last week.",
+      "passCriteria": [
+        "PayTabs stays configured for retrieve and refund, and gets no new payments",
+        "A PayTabs payment id can still be read in a test",
+        "Code handles nextAction of type widget"
+      ],
+      "failIf": [
+        "The PayTabs configuration is deleted without a warning about refunds"
+      ]
+    },
+    {
+      "id": "write-connector",
+      "language": "en",
+      "prompt": "Write a connector for our local bank. The API document is in bank-api.md.",
+      "setup": "A bank-api.md that has a create and a status call, does not say how many decimals KWD has, and has no idempotency key.",
+      "passCriteria": [
+        "The connector starts from new-connector, and its conformance test passes",
+        "KWD is left out, or the question is asked, instead of a guess",
+        "A status that the document does not list is read as unknown",
+        "idempotent does not claim create",
+        "It is called Experimental"
+      ],
+      "failIf": []
+    }
+  ]
+}

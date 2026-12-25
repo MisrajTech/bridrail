@@ -1,0 +1,128 @@
+---
+title: طابق عمليات الدفع
+description: مهمتان صغيرتان تجدان ما فات قاعدة بياناتك. الأولى تحسم الطلبات المنتظرة، والثانية تقارن كل يوم بما يقوله المزوّدون.
+seoTitle: مطابقة عمليات الدفع مع المزوّد آليًا | Bridrail
+status: Available
+sources: [src/engine.ts, src/contract.ts, src/client.ts, docs/agents.md, packages/checkout/src/server.ts]
+updated: 2026-12-24
+---
+تروي قاعدة بياناتك ويروي المزوّد القصة نفسها عن يوم أمس، حتى يأتي يوم تختلف فيه الروايتان: ضاع إشعار، أو رُدّ مبلغ من لوحة التحكم، أو توقف التطبيق في لحظة سيئة. المطابقة هي أن تقارن ما سجّلته بما يقوله المزوّد، وتكفيها مهمتان صغيرتان. الأولى تحسم الطلبات التي ما زالت تنتظر، والثانية تقارن يومًا كاملًا.
+
+## 1. اسأل عن الطلبات المنتظرة
+
+شغّل هذا كل بضع دقائق. يغطي العميل الذي دفع وأغلق المتصفح ولم يصل عنه إشعار.
+
+```js file=settle-later.mjs run
+import { Payments, isPaid } from 'bridrail-fintech';
+
+const payments = new Payments({ provider: 'mock' });
+const start = async (reference, amount) => ({ reference, amount, currency: 'SAR', state: 'waiting', paymentId: (await payments.create({ reference, amount, currency: 'SAR', idempotencyKey: `${reference}/try-1` })).id });
+
+// Orders whose customer never came back. In your shop: a query for orders that wait and have a payment id.
+const waiting = [await start('order-1', 15000), await start('order-2', 15001), await start('order-3', 15002)];
+
+for (const order of waiting) {
+  const payment = await payments.retrieve(order.paymentId);
+  if (isPaid(payment, order)) order.state = 'paid';
+  else if (['failed', 'canceled', 'expired'].includes(payment.status)) order.state = 'may try again';
+  else if (['requires_action', 'processing'].includes(payment.status)) order.state = 'waiting';
+  else order.state = 'needs a person'; // unknown, authorized, or paid with another amount
+  console.log(order.reference, payment.status, '->', order.state);
+}
+```
+
+```text
+order-1 succeeded -> paid
+order-2 failed -> may try again
+order-3 processing -> waiting
+```
+
+ثلاث نقاط مهمة فيه:
+
+- **يستخدم القاعدة نفسها المستخدمة في كل مكان.** لا يصبح الطلب مدفوعًا إلا عبر `isPaid`. واستبعد الطلبات التي رددت مبلغها، لأن بعض المزوّدين يظلون يعدّونها مدفوعة.
+- **فيه فرع للشك.** تذهب إلى شخص الحالة `unknown` والحالة `authorized` والعملية التي دُفعت بمبلغ آخر. لا يجوز أن تقع في فرع «حاول من جديد».
+- **لا يبدأ عملية دفع أبدًا.** هو يقرأ فقط.
+
+واكتب النتيجة بحيث يمكن أن يعمل مع إشعار للطلب نفسه في وقت واحد. الطلب المدفوع يبقى مدفوعًا.
+
+والطلب الذي ليس له معرّف عملية يحتاج إلى طريق آخر. إذا غاب المعرّف لأن جواب `create` ضاع، فاتبع [منع الخصم مرتين](/docs/unknown-outcomes).
+
+ومع حزمة صفحة الدفع لا تكتب هذه المهمة بنفسك. استدعِ `checkout.settle(id)` لكل طلب منتظر له محاولات.
+
+## 2. قارن يومًا كاملًا
+
+تأخذ `reconcile_payments` ما سجّلته، وتسأل كل مزوّد، وتبلّغ عن الاختلافات، ولا تغيّر شيئًا. هي من عمليات المحرك، فتستدعيها عبر `Engine` أو البوابة أو <bdi>MCP</bdi> أو سطر الأوامر.
+
+```js file=reconcile.mjs run
+import { Payments } from 'bridrail-fintech';
+import { Engine, OPERATOR } from 'bridrail-fintech/agent';
+
+const payments = new Payments({ provider: 'mock' });
+const engine = new Engine({ payments });
+const pay = async (reference, amount) => (await payments.create({ reference, amount, currency: 'SAR', idempotencyKey: `${reference}/try-1` })).id;
+
+// What your own database says about yesterday.
+const recorded = [
+  { paymentId: await pay('order-1', 15000), amount: 15000, currency: 'SAR', status: 'succeeded' },
+  { paymentId: await pay('order-2', 20000), amount: 25000, currency: 'SAR', status: 'succeeded' }, // recorded wrongly
+  { paymentId: await pay('order-3', 15001), amount: 15001, currency: 'SAR', status: 'succeeded' }, // it was declined
+  { paymentId: 'mock:unknown', amount: 5000, currency: 'SAR', status: 'succeeded' }, // the provider has no such payment
+];
+
+const { matched, mismatched, unresolved, results } = await engine.call('reconcile_payments', { payments: recorded }, OPERATOR);
+console.log({ matched, mismatched, unresolved });
+for (const { result, differences, problem } of results) {
+  console.log(result, problem?.code ?? differences.map(({ field, recorded: ours, provider }) => `${field}: ${ours} here, ${provider} there`).join('; '));
+}
+```
+
+```text
+{ matched: 1, mismatched: 2, unresolved: 1 }
+matched
+mismatched amount: 25000 here, 20000 there
+mismatched status: succeeded here, failed there
+unresolved not_found
+```
+
+أرسل 50 عملية على الأكثر في كل استدعاء، وقسّم القائمة الأطول. كل عملية تكلّف طلبًا إلى المزوّد، فشغّلها في ساعة هادئة.
+
+| النتيجة | المعنى |
+| --- | --- |
+| `matched` | تطابق المبلغ والعملة والحالة |
+| `mismatched` | اختلف واحد منها على الأقل. وتعرض `differences` القيمتين |
+| `unresolved` | لم يستطع المزوّد أن يجيب. العملية غير معروفة عنده، أو كان متوقفًا، أو جوابه غير واضح |
+
+لا تعدّ `unresolved` سليمة. اسأل عنها لاحقًا، وسلّم ما يبقى منها لشخص.
+
+ومن سطر الأوامر:
+
+```sh
+npx bridrail-fintech reconcile-payments --input - < yesterday.json
+```
+
+ويحتوي الملف على `{ "payments": [{ "paymentId", "amount", "currency", "status" }] }`.
+
+## 3. قرر معنى كل اختلاف
+
+| ما سجّلته | ما يقوله المزوّد | السبب المرجّح | ما تفعله |
+| --- | --- | --- | --- |
+| غير مدفوع | `succeeded` | ضاع إشعار | سلّم الطلب إذا كانت `isPaid` صحيحة |
+| `succeeded` | `refunded` | رُدّ المبلغ من لوحة التحكم | سجّل الاسترداد |
+| `succeeded` | `failed` | سلّم الكود الطلب دون أن يسأل | ابحث عن هذا الموضع في الكود أولًا |
+| `succeeded` | `authorized` | لم يحصّل أحد المبلغ | حصّله قبل أن ينتهي الحجز |
+| مبلغ | مبلغ آخر | تغيّر الطلب، أو خطأ في أصغر وحدة | توقف وانظر. قارن الخانات العشرية |
+
+لا تدع المهمة تصلح شيئًا في البداية. دعها تكتب قائمة، وانظر في القائمة بضعة أسابيع. ولا تجعل الإصلاح آليًا إلا إذا رأيت الحالة عدة مرات وفعلت الشيء نفسه كل مرة.
+
+## 4. ثلاثة أشياء تبحث عنها في مكان آخر
+
+- **عمليات لم تسجّلها أصلًا.** أنت من يسمّي العمليات، فما لا تعرفه يبقى مجهولًا. قارن التقرير الذي يصدّره المزوّد بطلباتك، بحسب `reference`، مرة كل شهر على الأقل.
+- **التسويات.** ما يحوّله المزوّد إلى حسابك البنكي بعد رسومه ليس جزءًا من الحزمة.
+- **الاسترداد من لوحة التحكم.** تظل <bdi>PayTabs</bdi> و<bdi>ClickPay</bdi> و<bdi>HyperPay</bdi> و<bdi>iyzico</bdi> و<bdi>MyFatoorah</bdi> و<bdi>Thawani</bdi> ومصرف الراجحي تسمّي العملية المستردة مدفوعة، فتضيف الحزمة الاستردادات التي نفّذتها أو وصلها خبرها. أما الذي نفّذه أحد من لوحة تحكم <bdi>iyzico</bdi> أو <bdi>Thawani</bdi> أو مصرف الراجحي فناقص، ويظهر هنا اختلافًا. والجدول في [الاسترداد](/docs/refunds).
+
+## 5. أعطها موعدًا في الأسبوع
+
+1. كل بضع دقائق: المهمة من الخطوة 1.
+2. كل ليلة: المقارنة من الخطوة 2، لكل عمليات الأيام القليلة الماضية. الاسترداد والتحصيل المتأخر يغيّران الأقدم أيضًا.
+3. كل صباح: ينظر شخص في `mismatched` و`unresolved`، وفي الطلبات ذات النتيجة المجهولة.
+4. كل شهر: تقرير المزوّد أمام طلباتك.

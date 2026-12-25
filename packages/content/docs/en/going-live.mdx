@@ -1,0 +1,73 @@
+---
+title: Going live
+description: One variable turns on real money. This is the list of what has to be true before you set it, from contracts and keys to the first refund.
+seoTitle: Payment integration go-live checklist | Bridrail
+status: Available
+sources: [docs/verification.md, SECURITY.md, src/client.ts, src/registry.ts, docs/compliance.md, docs/providers.md]
+updated: 2026-12-24
+---
+One variable separates practice from real money: `PAYMENT_ENVIRONMENT=production`. This page is everything that has to be true before you type it. Work through it once per provider, tick what is done, and the first real payment will be the least exciting one you have ever made.
+
+## What is proven, and what you prove
+
+| Claim | State on 2026-12-23 |
+| --- | --- |
+| 17 connectors exist and pass tests against prepared answers | Done |
+| A whole shop buys through 6 of them, against practice providers written by the project | Done |
+| A payment recorded in a provider's own sandbox | **None yet** |
+| A merchant's report of real payments | **None yet** |
+| An independent security review | **None yet** |
+
+The first two rows are the project's share. The third is yours, for each provider you use, and [Testing](/docs/testing) has it in eight steps. The version is 0.2.1, so be the one who knows what works on your account, and not the one who assumes it.
+
+## What changes in production
+
+- **Keys.** Some providers mark their keys as test or live, and the library then refuses a mix-up. Most do not. [Configuration](/docs/configuration) lists which.
+- **The `mock` provider** refuses to run, so a forgotten `PAYMENT_PROVIDER=mock` fails at the first call instead of handing out free orders.
+- **Agents** need `"production": true` in their grant. Without it they can only execute in the sandbox.
+- **The command line** asks before it executes with real money, unless `--yes` is there. Leave the flag out of saved commands, so that a person is always asked.
+- **Webhook addresses** are separate. A webhook that you set up in the provider's test dashboard does not exist in the live one.
+
+## The list, to tick off
+
+**Money**
+
+- [ ] Amounts come from your order, on the server, in whole minor units.
+- [ ] Fulfilment depends on `isPaid(payment, order)`, and never happens for an order that you refunded.
+- [ ] Payments have a [store that lasts](/docs/idempotency), and every refund is recorded with your own order as well. A refund made in a provider's dashboard is known here only from its webhook, and one at iyzico, Thawani or Al Rajhi Bank is not known at all.
+- [ ] Every `create`, `capture`, `void` and `refund` has an `idempotencyKey` that is the same when the code runs again.
+- [ ] `ambiguous_outcome` puts the order in a state that blocks a new payment, and a person is told.
+- [ ] If you use Tabby, Tamara or `capture: false`, something captures the `authorized` payments.
+
+**Each provider**
+
+- [ ] You paid, were declined and refunded in its sandbox, with your own application.
+- [ ] Its known limits are read. `npx bridrail-fintech providers <id>` prints them.
+- [ ] Its webhook arrived, was verified and changed the order.
+- [ ] Your contract covers the currencies and methods that you switch on.
+
+**Running it**
+
+- [ ] With more than one process, all share an idempotency [store](/docs/idempotency), or you use the [checkout](/docs/checkout) with a `save` that refuses late writes.
+- [ ] A job asks about open orders every few minutes.
+- [ ] `describe` runs for every provider when the application starts.
+- [ ] There are alerts for `ambiguous_outcome` and `authentication_error`.
+- [ ] The platform gives a request more time than two timeouts, which is 40 seconds with the default `timeoutMs`.
+
+**Security and rules**
+
+- [ ] Secrets are in a secret manager, and nowhere in Git or in the browser.
+- [ ] No scripts of other people run on the payment page.
+- [ ] You asked your acquirer which PCI DSS questionnaire applies to you. The library does not decide that.
+
+## The first day
+
+Start with one provider and small numbers. Make a real payment with your own card, for a small amount, and refund it. Compare three records of it: your order, `retrieve`, and the provider's dashboard. They must agree on the amount, the currency and the status.
+
+Then look at every payment of the first days by hand. [Reconcile payments](/guides/reconcile) shows how to compare them in bulk.
+
+## Plan how to go back
+
+Decide before you start how to stop. Changing `PAYMENT_PROVIDER` moves new payments to another provider. Keep the old provider's keys configured, because its open payments, webhooks and refunds still need them. If you go back to code that you had before, that code cannot refund the payments made here, unless you know how to use the provider's own id. It is the part of `payment.id` after the first colon, for some providers with a prefix that the connector adds, such as `inv_` for Moyasar.
+
+The guide [Go to production](/guides/go-to-production) puts these points into an order of work.

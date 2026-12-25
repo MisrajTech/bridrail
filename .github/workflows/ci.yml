@@ -1,0 +1,73 @@
+# Checks every change. It needs no secret and has read-only access, so it also runs for forks.
+# Every action is pinned to a full commit; the comment names the release.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DO_NOT_TRACK: 1
+
+jobs:
+  packages:
+    name: Types, tests, links
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Check that the Arabic README keeps up
+        run: |
+          node --test .github/scripts/check-translations.test.mjs
+          node .github/scripts/check-translations.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Check links and samples of the READMEs
+        run: node .github/scripts/check-markdown.mjs --samples
+      # The build comes first: it writes the data that some type checks and tests read.
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  dependencies:
+    name: New dependencies
+    # GitHub offers this check for public repositories without extra cost.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      - name: Scan the files of this change
+        run: >
+          pnpm --package=secretlint@13.1.0
+          --package=@secretlint/secretlint-rule-preset-recommend@13.1.0
+          dlx secretlint --secretlintrc .github/secretlintrc.json "**/*"

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, viewport-fit=cover">
+<title>Checkout templates</title>
+<meta name="description" content="A catalog of eight checkout templates with live previews: Fusion Air, Bento Pro, Wallet Stack, Fusion Pills, Control Center, Glass Fusion, Fusion One and Adaptive, and a liquid island. Compare them side by side in English and Arabic, light and dark, for new and returning customers, in all six Gulf currencies, and see what happens when a payment works, is declined or stays unknown. Copy the code for React, Next.js, Vue, Angular, Svelte or plain HTML.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceef3,#000);--panel:light-dark(#fff,#0a0a0c);--ink:light-dark(#1c1c1e,#f5f5f7);--soft:light-dark(#5a5a61,#b0b0b6);--rule:light-dark(#d5d8e0,#2e2e33);--link:light-dark(#0057b8,#7ab5ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif;overflow-x:clip}
+header,main{max-width:1500px;margin:auto;padding-inline:max(16px,3vw)}header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 24px;padding-block:28px 18px}h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:650}header p{margin:0;color:var(--soft);flex:1 1 300px}a{color:var(--link)}
+h2{font-size:21px;letter-spacing:-.01em;margin:0 0 6px;font-weight:650}h3{font-size:16px;margin:26px 0 8px;font-weight:650}
+.panel{background:var(--panel);border-radius:24px;padding:22px;margin-bottom:20px}.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px 36px}
+.set{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;color:inherit;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:none;cursor:pointer}button[aria-pressed]{box-shadow:inset 0 0 0 1px var(--rule)}button[aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:none}.act{background:color-mix(in srgb,var(--ink) 9%,transparent)}:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+pre{margin:10px 0 0;padding:16px;border-radius:14px;background:color-mix(in srgb,var(--ink) 6%,transparent);overflow-x:auto;font:14px/1.55 ui-monospace,Menlo,monospace}code{font:.92em ui-monospace,Menlo,monospace}
+.wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:start;vertical-align:top;padding:8px 14px 8px 0;border-top:1px solid var(--rule)}th{font-weight:600;border:0}td:first-child{white-space:nowrap}.soft{color:var(--soft)}p{margin:0 0 10px}
+.stage{display:grid;gap:14px;align-content:start}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.panel{padding:16px;border-radius:20px}}
+</style>
+</head>
+<body>
+<header><h1>Checkout templates</h1><p>Every preview is the real component. The shop behind it is pretended, so nothing is ever charged. <a href="./index.html" id="studio">Checkout studio</a></p></header>
+<main>
+  <section aria-label="Checkout Lab"><fr-checkout-lab id="lab"></fr-checkout-lab></section>
+  <section class="panel two" style="margin-top:20px" aria-labelledby="name">
+    <div><div class="set" id="which" role="group" aria-label="Template" style="margin-bottom:18px"></div><h2 id="name"></h2><p id="about"></p><p class="soft" id="when"></p>
+      <h3>Try where it sits</h3><p class="soft">The same component in a container of its own. Pull the sheet down, press Escape, or press outside to close it.</p><div class="set" id="places"><button class="act" data-v="sheet">Sheet from below</button><button class="act" data-v="side">Panel at the side</button><button class="act" data-v="floating">Floating</button><button class="act" data-v="inline">In the page</button></div><div id="spot" style="margin-top:14px"></div>
+      <h3>Source</h3><p class="soft" id="source"></p></div>
+    <div><div class="set" id="kind" role="group" aria-label="Code for"></div><pre id="code" tabindex="0"></pre><div class="set" style="margin-top:8px"><button class="act" id="copy">Copy</button></div></div>
+  </section>
+  <section class="panel"><h2>Properties</h2><p class="soft">The same for all eight, and in every framework. In React they are props; elsewhere they are attributes, except the ones marked “property”.</p><div class="wide"><table><thead><tr><th>Name</th><th>Values</th><th>What it does</th></tr></thead><tbody id="props"></tbody></table></div></section>
+  <section class="panel two" aria-labelledby="cards"><div class="stage"><h2 id="cards">Only the payment, and every way it ends</h2><p>No address and no delivery. The form stands in for a payment company’s own and runs in a frame that this page cannot look into. The page hears which networks a card has and which fields are finished, and never a digit. Use made-up numbers only.</p>
+    <h3>Pay, and see how it ends</h3><div class="set" id="ends" role="group" aria-label="Pay, and see how it ends"></div>
+    <h3>Type a card of each kind</h3>
+    <div class="set" id="samples" role="group" aria-label="Type a made-up card"></div><h3>What the page is told</h3><pre id="told" tabindex="0" style="margin:0"></pre></div>
+    <div><fr-bento-pro id="typed"></fr-bento-pro></div></section>
+  <section class="panel two"><div class="stage"><h2>The island</h2><p>One liquid pill that opens into the delivery and the ways to pay. A drop of it parts at the side as the way back, turns while the payment is under way, and flows back in once the order is paid.</p><p class="soft"><code>&lt;fr-island&gt;</code> or <code>Island</code>. It asks for the delivery and the way to pay, not for an address.</p></div><div style="min-height:300px"><fr-island id="isle"></fr-island></div></section>
+</main>
+<script type="module" src="../dist/lab.min.js"></script>
+<script type="module">
+import { demoCheckout, templates } from '../dist/lab.min.js';
+const $ = (id) => document.getElementById(id);
+const lab = $('lab');
+const KEYS = ['variant', 'view', 'mode', 'customer', 'locale', 'currency', 'card', 'only', 'outcome'];
+const make = (tag, words, set = {}) => { const node = document.createElement(tag); node.append(...[words].flat()); for (const [name, value] of Object.entries(set)) node.setAttribute(name, value); return node; };
+// The address of a story: #variant=bento-pro&mode=dark&customer=new&locale=ar
+for (const [name, value] of new URLSearchParams(location.hash.slice(1))) if (KEYS.includes(name) && /^[\w-]+$/.test(value)) lab.setAttribute(name, value);
+if (!lab.hasAttribute('card')) lab.setAttribute('card', 'here');
+if (!lab.hasAttribute('mode') && matchMedia('(prefers-color-scheme:dark)').matches && document.documentElement.dataset.theme !== 'light') lab.setAttribute('mode', 'dark');
+const now = () => templates.find(({ id }) => id === lab.getAttribute('variant')) ?? templates[0];
+let kind = 'React, Next.js';
+const locale = () => lab.getAttribute('locale') ?? 'en';
+const CODE = {
+  'React, Next.js': ({ react }) => `import { ${react}, Panel } from 'bridrail-fintech-checkout/react';\n\nexport function Pay({ order }) {\n  return <${react} order={order} locale="${locale()}" mode="auto" logos />;\n}\n\n// In a sheet on a phone, at the side on a desktop:\n<Panel placement="auto" open={open} onClose={() => setOpen(false)}>\n  <${react} order={order} bare logos />\n</Panel>`,
+  HTML: ({ tag }) => `<script type="module" src="/templates.min.js"><\/script>\n\n<${tag} order="4471" locale="${locale()}" mode="auto"></${tag}>\n\n<fr-panel placement="auto" open>\n  <${tag} order="4471" bare></${tag}>\n</fr-panel>`,
+  Vue: ({ tag }) => `<script setup>\nimport 'bridrail-fintech-checkout/templates';\nimport 'bridrail-fintech-checkout/logos';\ndefineProps(['order']);\n<\/script>\n\n<template>\n  <${tag} :order="order" locale="${locale()}" mode="auto" />\n</template>`,
+  Angular: ({ tag }) => `import { Component, CUSTOM_ELEMENTS_SCHEMA, input } from '@angular/core';\nimport 'bridrail-fintech-checkout/templates';\nimport 'bridrail-fintech-checkout/logos';\n\n@Component({\n  selector: 'app-pay',\n  schemas: [CUSTOM_ELEMENTS_SCHEMA],\n  template: '<${tag} [attr.order]="order()" mode="auto"></${tag}>',\n})\nexport class Pay { order = input.required<string>(); }`,
+  Svelte: ({ tag }) => `<script>\n  import 'bridrail-fintech-checkout/templates';\n  import 'bridrail-fintech-checkout/logos';\n  let { order } = $props();\n<\/script>\n\n<${tag} {order} locale="${locale()}" mode="auto"></${tag}>`,
+  'Shop server': ({ id }) => `// The adapters: your cart, customers, addresses, delivery and orders.\nexport const checkout = checkoutRoute(payments, {\n  template: '${id}',               // for <Template>: changes without touching a page\n  card: 'here',                   // typed in the checkout, in the provider’s own fields. 'page': on theirs\n  // only: 'payment',             // no address and no delivery\n  url: 'https://shop.example/api/checkout',\n  resultUrl: (id) => \`https://shop.example/orders/\${id}\`,\n  order: (id, request) => findOrder(id, request),   // amount, delivery, saved addresses\n  deliver: (id, option) => setDelivery(id, option),\n  address: (id, to, request) => setAddress(id, to, request),   // may answer { wrong: ['phone'] }\n  save: (id, change) => saveOrder(id, change),\n});`,
+};
+const PROPS = [
+  ['order', 'your order number', 'Which order to pay. The amount always comes from your server.'], ['endpoint', '/api/checkout', 'Where checkoutRoute is mounted.'], ['locale', 'en, ar', 'Language and direction. By default the lang of the page.'],
+  ['mode', 'light, dark, auto', 'auto follows the device.'], ['logos', 'React: on, off', 'The marks of mada, Visa, Mastercard and the others in place of their names. Elsewhere: import bridrail-fintech-checkout/logos.'], ['bare', 'on, off', 'Without the backdrop, for a panel or a card of your own.'], ['variant', 'a template', 'Only on fr-template. By default the shop’s configuration decides.'],
+  ['theme', 'property', 'accent, font, motion (full, calm, none), currency (sign, code).'], ['messages', 'property', 'Replaces any sentence.'], ['checkout', 'property', 'A checkout of your own from createCheckout.'],
+  ['phase', 'event', 'onPhase in React. Says loading, ready, updating, leaving, checking, paid, failed, unresolved…'], ['card', 'event', 'onCard in React. What the provider’s card form reports: networks, finished fields, ready. Never a digit.'], ['mark-mada, mark-visa…', 'slots', 'A mark of your own for one element. The set in bridrail-fintech-checkout/logos is for all of them; without either, names are shown.'], ['stage, shell, tile, method, button, amount, note', 'CSS parts', 'For ::part() in your own style sheet.'],
+];
+$('props').replaceChildren(...PROPS.map(([name, values, what]) => make('tr', [make('td', make('code', name)), make('td', values, { class: 'soft' }), make('td', what)])));
+$('kind').replaceChildren(...Object.keys(CODE).map((name) => { const button = make('button', name, { type: 'button' }); button.onclick = () => { kind = name; draw(); }; return button; }));
+$('which').replaceChildren(...templates.map(({ id, name }) => { const button = make('button', name, { type: 'button', 'data-v': id }); button.onclick = () => { lab.setAttribute('variant', id); if (lab.getAttribute('view') !== 'one') draw(); else lab.dispatchEvent(new Event('change')); }; return button; }));
+function draw() {
+  const entry = now();
+  for (const button of $('which').children) button.setAttribute('aria-pressed', String(button.dataset.v === entry.id));
+  for (const button of $('kind').children) button.setAttribute('aria-pressed', String(button.textContent === kind));
+  $('name').textContent = entry.name; $('about').textContent = entry.about; $('when').textContent = `Good for: ${entry.when[0].toLowerCase()}${entry.when.slice(1)}`;
+  $('source').replaceChildren(make('code', `<${entry.tag}>`), ' and ', make('code', entry.react), '. One class in ', make('code', 'src/templates.ts'), ', the looks in ', make('code', 'src/templates-styles.ts'), ' under ', make('code', `.${entry.compact ? 'fusion-pills' : entry.id}`), '.');
+  $('code').textContent = CODE[kind](entry);
+  try { history.replaceState(null, '', `#${new URLSearchParams(KEYS.filter((name) => lab.hasAttribute(name)).map((name) => [name, lab.getAttribute(name)]))}`); } catch { /* A frame may not allow it. */ }
+}
+lab.addEventListener('change', draw);
+$('places').onclick = ({ target }) => {
+  const placement = target.dataset.v; if (!placement) return;
+  document.querySelector('fr-panel')?.remove();
+  const mode = lab.getAttribute('mode') ?? 'light';
+  const panel = make('fr-panel', [], { placement, label: 'Check out', lang: locale(), dir: locale() === 'ar' ? 'rtl' : 'ltr' });
+  const node = make(now().tag, [], { locale: locale(), mode, ...(placement === 'inline' ? {} : { bare: '' }) });
+  const dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
+  panel.style.setProperty('--fr-ground', dark ? '#202023' : '#fff'); panel.style.setProperty('--fr-ink', dark ? '#f5f5f7' : '#1c1c1e');
+  node.checkout = demoCheckout({ customer: lab.getAttribute('customer') ?? 'returning', outcome: lab.getAttribute('outcome') ?? 'paid', currency: lab.getAttribute('currency') ?? 'SAR', locale: locale() }); void node.checkout.load();
+  panel.append(node); $('spot').append(panel); panel.show();
+};
+$('copy').onclick = async ({ target }) => { let done = true; try { await navigator.clipboard.writeText($('code').textContent); } catch { done = false; getSelection().selectAllChildren($('code')); } target.textContent = done ? 'Copied' : 'Selected, copy it'; setTimeout(() => { target.textContent = 'Copy'; }, 1600); };
+{ // A card of each kind. The numbers fit their checksum and belong to nobody.
+  const SAMPLES = { 'mada + Visa': '4847831234567896', 'mada + Mastercard': '5297411234567899', mada: '6049061234567891', Visa: '4111111111111111', 'American Express': '378282246310005', 'UnionPay, 19 digits': '6205500000000000004', 'A slip': '5555555555554443' };
+  const typed = $('typed');
+  const open = async (outcome = 'paid', way = 'card') => { typed.checkout = demoCheckout({ card: 'here', only: 'payment', outcome, locale: locale() }); typed.setAttribute('locale', locale()); await typed.checkout.load(); typed.checkout.select(way); };
+  const told = ({ networks, possible, cvv, fields, ready }) => { $('told').textContent = JSON.stringify({ networks, possible, cvv, fields: Object.fromEntries(Object.entries(fields).map(([name, { state }]) => [name, state])), ready }, null, 2).replace(/\[\s+([^\]]*?)\s+\]/g, (_, inside) => `[${inside.replace(/\s+/g, ' ')}]`); };
+  const send = (message) => setTimeout(() => typed.querySelector('iframe')?.contentWindow.postMessage(message, '*'), 250);
+  told({ networks: [], possible: [], fields: {}, ready: false });
+  typed.addEventListener('card', ({ detail }) => told(detail));
+  $('samples').replaceChildren(...Object.entries(SAMPLES).map(([name, digits]) => { const button = make('button', name, { type: 'button', class: 'act' }); button.onclick = async () => { see(); if (!typed.querySelector('iframe')) await open(); send({ type: digits }); }; return button; }));
+  // Fills in the whole card, presses the button of the checkout, and lets the rest happen.
+  const ENDS = { Paid: 'paid', 'The bank asks': 'bank', 'Not enough money': 'insufficient_funds', 'Wrong details': 'wrong_details', 'Card has expired': 'expired_card', 'Above the limit': 'limit', 'Not allowed here': 'not_allowed', 'Bank could not confirm': 'authentication', Refused: 'declined', 'Still being checked': 'processing', 'Nobody knows yet': 'unknown', 'No connection': 'offline', 'Apple Pay': 'wallet' };
+  let turn = 0;
+  // On a phone the checkout is below the buttons.
+  const see = () => { if (typed.getBoundingClientRect().top > innerHeight * 0.6) typed.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+  $('ends').replaceChildren(...Object.entries(ENDS).map(([name, outcome]) => { const button = make('button', name, { type: 'button', class: 'act' }); button.onclick = async () => {
+    const mine = turn += 1; document.querySelector('[data-fr-bank]')?.remove(); see();
+    if (outcome === 'wallet') { await open('paid', 'apple_pay'); return; }
+    await open(outcome); send({ type: SAMPLES['mada + Visa'], rest: true });
+    const ready = ({ detail }) => { if (!detail.ready) return; typed.removeEventListener('card', ready); setTimeout(() => { if (turn === mine) void typed.checkout.pay(); }, 900); }; typed.addEventListener('card', ready);
+  }; return button; }));
+  void open(); lab.addEventListener('change', () => { if (typed.getAttribute('locale') !== locale()) void open(); });
+}
+{ const isle = $('isle'); isle.checkout = demoCheckout(); void isle.checkout.load(); }
+draw();
+</script>
+</body>
+</html>
